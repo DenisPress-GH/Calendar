@@ -101,6 +101,9 @@ public class MainActivity extends Activity {
             icon(item("Календари", "Какие календари показывать", true, () -> open("calendars")), R.drawable.ic_calendars);
             icon(item("Вид", "Цвета и размер текста", true, () -> open("look")), R.drawable.ic_look);
             icon(item("Настройки повестки дня", "Дни, время, интервал между строками", true, () -> open("agenda")), R.drawable.ic_agenda);
+            TextView version = text(versionLine(), 13, 0xFF9E9E9E);
+            version.setPadding(dp(16), dp(28), dp(16), dp(8));
+            root.addView(version);
             String last = Settings.prefs(this).getString("background_update", "ещё не было");
             String status = Settings.prefs(this).getString("status", "");
             if (status.startsWith("Ошибка")) last += "\n" + status;
@@ -115,6 +118,15 @@ public class MainActivity extends Activity {
                         put("live", v);
                         LiveService.sync(this);
                     });
+        }
+    }
+
+    private String versionLine() {
+        try {
+            android.content.pm.PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
+            return "Версия " + info.versionName + " (сборка " + info.versionCode + ")";
+        } catch (android.content.pm.PackageManager.NameNotFoundException e) {
+            return "Версия неизвестна";
         }
     }
 
