@@ -183,7 +183,19 @@ public class CalendarWidget extends AppWidgetProvider {
         int size = Settings.textSize(context);
         float scale = Settings.dateSize(context) / 100f;
 
-        views.setImageViewBitmap(R.id.background, background(context, options));
+        int argb = Settings.backgroundColor(context);
+        switch (Settings.backgroundMethod(context)) {
+            case 1:   // картинка с нужным цветом и прозрачностью
+                views.setImageViewBitmap(R.id.background, background(context, options));
+                break;
+            case 2:   // белая фигура, цвет и прозрачность задаются отдельно
+                views.setImageViewResource(R.id.background, R.drawable.bg_shape);
+                views.setInt(R.id.background, "setColorFilter", 0xFF000000 | argb);
+                views.setInt(R.id.background, "setImageAlpha", argb >>> 24);
+                break;
+            default:  // простая заливка всего виджета
+                views.setInt(R.id.root, "setBackgroundColor", argb);
+        }
         views.setTextColor(R.id.weekday, color);
         views.setTextColor(R.id.day, color);
         views.setTextColor(R.id.month, color);

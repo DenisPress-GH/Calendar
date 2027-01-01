@@ -110,6 +110,7 @@ public class MainActivity extends Activity {
         header("Основные параметры");
         colorItem("Цвет фона", "background", Settings.backgroundColor(this));
         transparencyItem();
+        methodItem();
         colorItem("Цвет текста", "text", Settings.textColor(this));
         sizeItem();
         numberItem("Размер даты слева, %", "dateSize", Settings.dateSize(this), 50, 250, v -> v + "%");
@@ -341,6 +342,18 @@ public class MainActivity extends Activity {
                     .setNegativeButton("Отмена", (d, w) -> put("background", before))
                     .show();
         });
+    }
+
+    private void methodItem() {
+        String[] names = {"1. Картинка", "2. Фигура с прозрачностью", "3. Простая заливка"};
+        int current = Settings.backgroundMethod(this);
+        item("Способ отрисовки фона", names[current - 1], true, () ->
+                new AlertDialog.Builder(this).setTitle("Способ отрисовки фона")
+                        .setSingleChoiceItems(names, current - 1, (d, which) -> {
+                            d.dismiss();
+                            put("method", which + 1);
+                        })
+                        .show());
     }
 
     /** Размер текста: готовые варианты с образцом и точная подстройка кнопками. */
