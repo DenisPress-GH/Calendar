@@ -88,6 +88,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         CalendarWidget.updateAll(this);
+        show();
     }
 
     private void show() {
@@ -99,6 +100,11 @@ public class MainActivity extends Activity {
             icon(item("Календари", "Какие календари показывать", true, () -> open("calendars")), R.drawable.ic_calendars);
             icon(item("Вид", "Цвета и размер текста", true, () -> open("look")), R.drawable.ic_look);
             icon(item("Настройки повестки дня", "Дни, время, интервал между строками", true, () -> open("agenda")), R.drawable.ic_agenda);
+            item("Обновить виджет сейчас", Settings.prefs(this).getString("status", null), true, () -> {
+                Settings.changed(this);
+                CalendarWidget.updateAll(this);
+                show();
+            });
         }
     }
 

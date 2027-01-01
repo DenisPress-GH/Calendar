@@ -65,9 +65,20 @@ public class CalendarWidget extends AppWidgetProvider {
     }
 
     static void updateAll(Context context) {
+        String time = new SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(new Date());
+        try {
+            int count = redraw(context);
+            Settings.prefs(context).edit()
+                    .putString("status", "Виджетов: " + count + ", обновление в " + time).apply();
+        } catch (RuntimeException e) {
+            Settings.prefs(context).edit().putString("status", "Ошибка в " + time + ": " + e).apply();
+        }
+    }
+
+    private static int redraw(Context context) {
         AppWidgetManager manager = AppWidgetManager.getInstance(context);
         int[] ids = manager.getAppWidgetIds(new ComponentName(context, CalendarWidget.class));
-        if (ids.length == 0) return;
+        if (ids.length == 0) return 0;
 
         List<Event> events = new ArrayList<>();
         long nextRefresh = nextMidnight();
@@ -85,7 +96,6 @@ public class CalendarWidget extends AppWidgetProvider {
 
         for (int id : ids) {
             manager.updateAppWidget(id, build(context, id, manager.getAppWidgetOptions(id), message));
-            manager.notifyAppWidgetViewDataChanged(id, R.id.list);
         }
         ChangeJob.schedule(context);
 
@@ -93,6 +103,7 @@ public class CalendarWidget extends AppWidgetProvider {
                 new Intent(context, CalendarWidget.class).setAction("ru.simple.calwidget.REFRESH"),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         context.getSystemService(AlarmManager.class).set(AlarmManager.RTC, nextRefresh, refresh);
+        return ids.length;
     }
 
     private static long nextMidnight() {
@@ -204,11 +215,13 @@ public class CalendarWidget extends AppWidgetProvider {
         views.setTextViewTextSize(R.id.month, TypedValue.COMPLEX_UNIT_SP, 12 * scale);
 
         views.setInt(R.id.divider, "setBackgroundColor", Settings.dividerColor(context));
-        // Прокручиваемый список: строки отдаёт ListService
-        Intent adapter = new Intent(context, ListService.class)
-                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
-        adapter.setData(Uri.parse(adapter.toUri(Intent.URI_INTENT_SCHEME)));
-        views.setRemoteAdapter(R.id.list, adapter);
+        // Прокручиваемый список: строки передаются вместе с виджетом, одной командой
+        RemoteViews.RemoteCollectionItems.Builder items = new RemoteViews.RemoteCollectionItems.Builder()
+                .setViewTypeCount(1)
+                .setHasStableIds(false);
+        List<RemoteViews> rows = rows(context);
+        for (int i = 0; i < rows.size(); i++) items.addItem(i, rows.get(i));
+        views.setRemoteAdapter(R.id.list, items.build());
         views.setEmptyView(R.id.list, R.id.empty);
         views.setTextViewText(R.id.empty, message == null ? "" : message);
         views.setTextColor(R.id.empty, color);
@@ -270,7 +283,7 @@ public class CalendarWidget extends AppWidgetProvider {
         int gap = Math.round(Settings.rowGap(context) * context.getResources().getDisplayMetrics().density);
         int today = julianDay(System.currentTimeMillis());
         SimpleDateFormat date = new SimpleDateFormat("d MMM", new Locale("ru"));
-        for (int i = 0; i < events.size() && i < 200; i++) {
+        for (int i = 0; i < events.size() && i < 100; i++) {
             Event e = events.get(i);
             StringBuilder text = new StringBuilder();
             if (e.day != today && Settings.showDate(context)) {
