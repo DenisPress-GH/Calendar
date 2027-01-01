@@ -30,6 +30,7 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TimeZone;
 import java.util.concurrent.TimeUnit;
@@ -41,6 +42,8 @@ public class CalendarWidget extends AppWidgetProvider {
         int day;          // юлианский номер дня
         boolean allDay;
         long begin;
+        long end;
+        long id;
         String title;
     }
 
@@ -115,7 +118,8 @@ public class CalendarWidget extends AppWidgetProvider {
         ContentUris.appendId(uri, today);
         ContentUris.appendId(uri, last);
         String[] columns = {Instances.TITLE, Instances.BEGIN, Instances.END,
-                Instances.ALL_DAY, Instances.START_DAY, Instances.END_DAY};
+                Instances.ALL_DAY, Instances.START_DAY, Instances.END_DAY,
+                Instances.EVENT_ID};
         // Пока календари не выбраны в настройках, показываем видимые в приложении «Календарь»
         Set<String> hidden = Settings.hiddenCalendars(context);
         String calendars = CalendarContract.Calendars.VISIBLE + "=1";
@@ -147,6 +151,8 @@ public class CalendarWidget extends AppWidgetProvider {
                     e.day = day;
                     e.allDay = allDay;
                     e.begin = begin;
+                    e.end = end;
+                    e.id = c.getLong(6);
                     String title = c.getString(0);
                     e.title = title == null || title.isEmpty() ? "(без названия)" : title;
                     out.add(e);
@@ -185,7 +191,7 @@ public class CalendarWidget extends AppWidgetProvider {
 
         views.removeAllViews(R.id.list);
         if (message != null) {
-            addRow(context, views, message, color, size);
+            addRow(context, views, message, color, size, null);
         } else {
             // Без прокрутки: добавляем столько строк, сколько помещается по высоте
             int height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 180);
@@ -205,7 +211,7 @@ public class CalendarWidget extends AppWidgetProvider {
                     text.append(DateFormat.getTimeFormat(context).format(new Date(e.begin))).append(' ');
                 }
                 text.append(e.title);
-                addRow(context, views, text.toString(), e.day == today ? color : laterColor, size);
+                addRow(context, views, text.toString(), e.day == today ? color : laterColor, size, openEvent(context, e));
             }
         }
 
@@ -236,11 +242,24 @@ public class CalendarWidget extends AppWidgetProvider {
         return bitmap;
     }
 
-    private static void addRow(Context context, RemoteViews parent, String text, int color, int size) {
+    /** Переход к конкретному событию; для повторяющихся передаём время нужного повтора. */
+    private static PendingIntent openEvent(Context context, Event e) {
+        Intent intent = new Intent(Intent.ACTION_VIEW,
+                ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, e.id))
+                .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, e.begin)
+                .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, e.end)
+                .putExtra(CalendarContract.EXTRA_EVENT_ALL_DAY, e.allDay);
+        return PendingIntent.getActivity(context, Objects.hash(e.id, e.begin), intent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    private static void addRow(Context context, RemoteViews parent, String text, int color, int size,
+                               PendingIntent click) {
         RemoteViews row = new RemoteViews(context.getPackageName(), R.layout.row);
         row.setTextViewText(R.id.text, text);
         row.setTextColor(R.id.text, color);
         row.setTextViewTextSize(R.id.text, TypedValue.COMPLEX_UNIT_SP, size);
+        if (click != null) row.setOnClickPendingIntent(R.id.text, click);
         parent.addView(R.id.list, row);
     }
 }
