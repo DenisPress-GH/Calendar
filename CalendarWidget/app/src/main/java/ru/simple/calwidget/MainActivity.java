@@ -112,6 +112,7 @@ public class MainActivity extends Activity {
         transparencyItem();
         colorItem("Цвет текста", "text", Settings.textColor(this));
         sizeItem();
+        numberItem("Размер даты слева, %", "dateSize", Settings.dateSize(this), 50, 250, v -> v + "%");
         header("Расширенные параметры");
         boolean on = Settings.advanced(this);
         check("Вкл. расширенные параметры", "Иначе они подбираются по основным",
@@ -167,12 +168,14 @@ public class MainActivity extends Activity {
 
     private void put(String key, boolean value) {
         Settings.prefs(this).edit().putBoolean(key, value).apply();
+        Settings.changed(this);
         CalendarWidget.updateAll(this);
         if (key.equals("advanced")) root.post(this::show);
     }
 
     private void put(String key, int value) {
         Settings.prefs(this).edit().putInt(key, value).apply();
+        Settings.changed(this);
         CalendarWidget.updateAll(this);
         show();
     }
@@ -325,6 +328,7 @@ public class MainActivity extends Activity {
                     int alpha = Math.round((100 - s.getProgress()) * 255 / 100f);
                     Settings.prefs(MainActivity.this).edit()
                             .putInt("background", (alpha << 24) | (before & 0xFFFFFF)).apply();
+                    Settings.changed(MainActivity.this);
                     CalendarWidget.updateAll(MainActivity.this);
                 }
             });

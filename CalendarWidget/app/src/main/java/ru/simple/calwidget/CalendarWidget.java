@@ -170,7 +170,9 @@ public class CalendarWidget extends AppWidgetProvider {
     private static RemoteViews build(Context context, int id, Bundle options, String message) {
         Locale ru = new Locale("ru");
         Date now = new Date();
-        RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget);
+        // Чередуем два одинаковых макета: тогда лаунчер строит виджет заново, а не берёт старый фон
+        RemoteViews views = new RemoteViews(context.getPackageName(),
+                Settings.revision(context) % 2 == 0 ? R.layout.widget : R.layout.widget_alt);
         views.setTextViewText(R.id.weekday, new SimpleDateFormat("EEEE", ru).format(now));
         views.setTextViewText(R.id.day, new SimpleDateFormat("d", ru).format(now));
         String full = new SimpleDateFormat("d MMMM", ru).format(now);
@@ -179,7 +181,7 @@ public class CalendarWidget extends AppWidgetProvider {
         int color = Settings.textColor(context);
         int laterColor = Settings.secondaryColor(context);
         int size = Settings.textSize(context);
-        float scale = size / 12f;
+        float scale = Settings.dateSize(context) / 100f;
 
         views.setImageViewBitmap(R.id.background, background(context, options));
         views.setTextColor(R.id.weekday, color);
