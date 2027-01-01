@@ -109,6 +109,7 @@ public class MainActivity extends Activity {
     private void showLook() {
         header("Основные параметры");
         colorItem("Цвет фона", "background", Settings.backgroundColor(this));
+        transparencyItem();
         colorItem("Цвет текста", "text", Settings.textColor(this));
         sizeItem();
         header("Расширенные параметры");
@@ -252,7 +253,7 @@ public class MainActivity extends Activity {
             shape.setStroke(dp(1), 0xFF888888);
             shape.setCornerRadius(dp(12));
             sample.setBackground(shape);
-            sample.setText(String.format("#%06X, непрозрачность %d%%", rgb[0], opacity[0]));
+            sample.setText(String.format("#%06X, прозрачность %d%%", rgb[0], 100 - opacity[0]));
             sample.setTextColor(opacity[0] > 50 && Color.luminance(0xFF000000 | rgb[0]) < 0.35f
                     ? 0xFFFFFFFF : 0xFF000000);
         };
@@ -272,7 +273,6 @@ public class MainActivity extends Activity {
                         ? 0xFFFFFFFF : 0xFF000000);
             }
         };
-        SeekBar[] bar = new SeekBar[1];
         for (int[] line : TABLE) {
             LinearLayout row = new LinearLayout(this);
             for (int color : line) {
@@ -282,8 +282,6 @@ public class MainActivity extends Activity {
                 values.add(color);
                 cell.setOnClickListener(v -> {
                     rgb[0] = color;
-                    // Почти прозрачный фон не показал бы новый цвет
-                    if (key.equals("background") && opacity[0] < 50) bar[0].setProgress(70);
                     mark.run();
                     preview.run();
                 });
@@ -293,8 +291,8 @@ public class MainActivity extends Activity {
             }
             box.addView(row);
         }
-        bar[0] = slider(box, "Непрозрачность", 0, 100, opacity[0], v -> v + "%", v -> {
-            opacity[0] = v;
+        slider(box, "Прозрачность", 0, 100, 100 - opacity[0], v -> v + "%", v -> {
+            opacity[0] = 100 - v;
             preview.run();
         });
         box.addView(sample);
@@ -304,6 +302,41 @@ public class MainActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         scroll.addView(box);
         dialog(title, scroll, () -> put(key, (Math.round(opacity[0] * 255 / 100f) << 24) | rgb[0]));
+    }
+
+    /** Прозрачность фона: виджет меняется сразу, как только отпустили ползунок. */
+    private void transparencyItem() {
+        int argb = Settings.backgroundColor(this);
+        int current = 100 - Math.round(Color.alpha(argb) * 100 / 255f);
+        item("Прозрачность фона", current + "%", true, () -> {
+            int before = Settings.backgroundColor(this);
+            int start = 100 - Math.round(Color.alpha(before) * 100 / 255f);
+            LinearLayout box = dialogBox();
+            SeekBar bar = slider(box, "Прозрачность", 0, 100, start, v -> v + "%", v -> { });
+            TextView hint = text("0% - сплошной фон, 100% - фона не видно", 13, 0xFF757575);
+            box.addView(hint);
+            TextView label = (TextView) box.getChildAt(0);
+            bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                @Override public void onProgressChanged(SeekBar s, int v, boolean fromUser) {
+                    label.setText("Прозрачность: " + v + "%");
+                }
+                @Override public void onStartTrackingTouch(SeekBar s) { }
+                @Override public void onStopTrackingTouch(SeekBar s) {
+                    int alpha = Math.round((100 - s.getProgress()) * 255 / 100f);
+                    Settings.prefs(MainActivity.this).edit()
+                            .putInt("background", (alpha << 24) | (before & 0xFFFFFF)).apply();
+                    CalendarWidget.updateAll(MainActivity.this);
+                }
+            });
+            new AlertDialog.Builder(this).setTitle("Прозрачность фона").setView(box)
+                    .setCancelable(false)
+                    .setPositiveButton("Готово", (d, w) -> {
+                        int alpha = Math.round((100 - bar.getProgress()) * 255 / 100f);
+                        put("background", (alpha << 24) | (before & 0xFFFFFF));
+                    })
+                    .setNegativeButton("Отмена", (d, w) -> put("background", before))
+                    .show();
+        });
     }
 
     /** Размер текста: готовые варианты с образцом и точная подстройка кнопками. */
