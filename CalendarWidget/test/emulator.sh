@@ -29,4 +29,7 @@ echo "RESULT added: $(grep -o 'обновление: .*' added.txt | sort | uniq
 echo "RESULT deleted: $(grep -o 'обновление: .*' deleted.txt | sort | uniq -c | tr '\n' ';')"
 grep "служба слежения" added.txt
 grep "служба слежения" deleted.txt
+# после добавления в списке одно событие, после удаления ни одного
+tail -1 <(grep "событий:" added.txt) | grep "событий: 1"
+tail -1 <(grep "событий:" deleted.txt) | grep "событий: 0"
 if grep $PKG crash.txt; then exit 1; fi

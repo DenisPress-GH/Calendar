@@ -26,6 +26,7 @@ import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collections;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -161,12 +162,18 @@ public class CalendarWidget extends AppWidgetProvider {
                 + Instances.SELF_ATTENDEE_STATUS + "!="
                 + CalendarContract.Attendees.ATTENDEE_STATUS_DECLINED + ")";
 
+        Set<Long> removedEvents = new HashSet<>();
+        Set<String> removedInstances = new HashSet<>();
+        findRemoved(context, removedEvents, removedInstances);
+
         try (Cursor c = context.getContentResolver().query(uri.build(), columns, where, null, null)) {
             if (c == null) return nextRefresh;
             while (c.moveToNext()) {
                 long begin = c.getLong(1);
                 long end = c.getLong(2);
                 boolean allDay = c.getInt(3) == 1;
+                if (removedEvents.contains(c.getLong(6))
+                        || removedInstances.contains(c.getLong(6) + "@" + begin)) continue;
                 if (!allDay) {
                     if (end < now && Settings.hideEnded(context)) continue;
                     if (end > now) nextRefresh = Math.min(nextRefresh, end + 1000);
@@ -192,6 +199,38 @@ public class CalendarWidget extends AppWidgetProvider {
             return Long.compare(a.begin, b.begin);
         });
         return nextRefresh;
+    }
+
+    /**
+     * События, уже удалённые или отменённые, но ещё не вычищенные из расписания:
+     * некоторые календари убирают их оттуда не сразу.
+     */
+    private static void findRemoved(Context context, Set<Long> events, Set<String> instances) {
+        String[] columns = {CalendarContract.Events._ID, CalendarContract.Events.ORIGINAL_ID,
+                CalendarContract.Events.ORIGINAL_INSTANCE_TIME};
+        String where = CalendarContract.Events.DELETED + "=1 OR " + CalendarContract.Events.STATUS
+                + "=" + CalendarContract.Events.STATUS_CANCELED;
+        try (Cursor c = context.getContentResolver().query(
+                CalendarContract.Events.CONTENT_URI, columns, where, null, null)) {
+            while (c != null && c.moveToNext()) {
+                events.add(c.getLong(0));
+                // Удалён один повтор повторяющегося события
+                if (!c.isNull(1) && !c.isNull(2)) instances.add(c.getLong(1) + "@" + c.getLong(2));
+            }
+        }
+    }
+
+    /** Отпечаток того, что должно быть на виджете: меняется при любом изменении списка. */
+    static String fingerprint(Context context) {
+        List<Event> events = new ArrayList<>();
+        load(context, events, Long.MAX_VALUE);
+        StringBuilder text = new StringBuilder().append(julianDay(System.currentTimeMillis()));
+        for (Event e : events) {
+            text.append('|').append(e.day).append(',').append(e.id).append(',')
+                    .append(e.begin).append(',').append(e.end).append(',').append(e.title);
+        }
+        Log.i("CalWidget", "событий: " + events.size());
+        return text.toString();
     }
 
     private static RemoteViews build(Context context, String message) {
