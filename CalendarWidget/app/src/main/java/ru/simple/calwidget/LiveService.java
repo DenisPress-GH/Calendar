@@ -1,12 +1,18 @@
 package ru.simple.calwidget;
 
 import android.Manifest;
+import android.accounts.Account;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
 import android.content.BroadcastReceiver;
+import android.content.ContentResolver;
+import android.database.Cursor;
+import android.os.Bundle;
+import java.util.HashSet;
+import java.util.Set;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -30,6 +36,36 @@ public class LiveService extends Service {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private static final long CHECK_EVERY = 5000;
 
+    /**
+     * Просим Android синхронизировать аккаунт: Google Календарь убирает удалённое
+     * из общей базы только после синхронизации. Ответ записываем для проверки.
+     */
+    private void requestSync(String why) {
+        String result;
+        try (Cursor c = getContentResolver().query(CalendarContract.Calendars.CONTENT_URI,
+                new String[]{CalendarContract.Calendars.ACCOUNT_NAME, CalendarContract.Calendars.ACCOUNT_TYPE},
+                CalendarContract.Calendars.SYNC_EVENTS + "=1", null, null)) {
+            int asked = 0;
+            Set<String> seen = new HashSet<>();
+            while (c != null && c.moveToNext()) {
+                String key = c.getString(0) + "/" + c.getString(1);
+                if (!seen.add(key)) continue;
+                Account account = new Account(c.getString(0), c.getString(1));
+                Bundle extras = new Bundle();
+                extras.putBoolean(ContentResolver.SYNC_EXTRAS_MANUAL, true);
+                extras.putBoolean(ContentResolver.SYNC_EXTRAS_EXPEDITED, true);
+                ContentResolver.requestSync(account, CalendarContract.AUTHORITY, extras);
+                asked++;
+            }
+            result = "синхронизация запрошена: " + asked;
+        } catch (SecurityException e) {
+            result = "синхронизация запрещена системой";
+        } catch (RuntimeException e) {
+            result = "синхронизация не запрошена: " + e.getClass().getSimpleName();
+        }
+        Settings.prefs(this).edit().putString("sync_result", why + ", " + result).apply();
+    }
+
     private String shown = "";     // отпечаток того, что уже отправлено на виджет
     private long signalAt;
     private final Runnable update = () -> {
@@ -47,6 +83,7 @@ public class LiveService extends Service {
                 boolean signalled = SystemClock.elapsedRealtime() - signalAt < 25000;
                 CalendarWidget.noteBackground(LiveService.this,
                         signalled ? "сверка после сигнала" : "сверка: изменение без сигнала");
+                requestSync("после изменения");
                 CalendarWidget.updateAll(LiveService.this);
             }
             handler.postDelayed(this, CHECK_EVERY);
@@ -107,6 +144,7 @@ public class LiveService extends Service {
                 @Override
                 public void onChange(boolean selfChange) {
                     signalAt = SystemClock.elapsedRealtime();
+                    handler.post(() -> requestSync("сигнал календаря"));
                     // Синхронизация меняет много записей подряд: обновляемся один раз
                     // Повторяем позже: удаление может завершиться уже после сигнала
                     handler.removeCallbacks(update);

@@ -104,7 +104,8 @@ public class MainActivity extends Activity {
             String last = Settings.prefs(this).getString("background_update", "ещё не было");
             String status = Settings.prefs(this).getString("status", "");
             if (status.startsWith("Ошибка")) last += "\n" + status;
-            icon(item("Обновить виджет", "Последнее фоновое: " + last, true, () -> {
+            String sync = Settings.prefs(this).getString("sync_result", "ещё не запрашивалась");
+            icon(item("Обновить виджет", "Последнее фоновое: " + last + "\nСинхронизация: " + sync, true, () -> {
                 CalendarWidget.updateAll(this);
                 show();
                 Toast.makeText(this, "Виджет обновлён", Toast.LENGTH_SHORT).show();
