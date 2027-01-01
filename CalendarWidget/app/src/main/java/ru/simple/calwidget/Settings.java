@@ -11,14 +11,7 @@ final class Settings {
         return c.getSharedPreferences("settings", Context.MODE_PRIVATE);
     }
 
-    static boolean live(Context c) { return prefs(c).getBoolean("live", true); }
     static int dateSize(Context c) { return prefs(c).getInt("dateSize", 100); }
-
-    /** Растёт при каждом изменении настроек, чтобы виджет пересоздавался целиком. */
-    static int revision(Context c) { return prefs(c).getInt("revision", 0); }
-    static void changed(Context c) {
-        prefs(c).edit().putInt("revision", revision(c) + 1).apply();
-    }
 
     static int backgroundColor(Context c) { return prefs(c).getInt("background", 0x33FFFFFF); }
     static int textColor(Context c) { return prefs(c).getInt("text", 0xFFFFFFFF); }

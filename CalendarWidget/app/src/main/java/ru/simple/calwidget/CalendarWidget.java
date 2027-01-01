@@ -14,8 +14,6 @@ import android.database.Cursor;
 import android.util.Log;
 import android.util.TypedValue;
 import android.net.Uri;
-import android.os.Build;
-import android.os.Bundle;
 import android.provider.CalendarContract;
 import android.provider.CalendarContract.Instances;
 import android.text.format.DateFormat;
@@ -26,7 +24,6 @@ import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collections;
 import java.util.Date;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -48,79 +45,72 @@ public class CalendarWidget extends AppWidgetProvider {
     public void onReceive(Context context, Intent intent) {
         super.onReceive(context, intent);
         String action = intent.getAction();
-        if (!AppWidgetManager.ACTION_APPWIDGET_UPDATE.equals(action)) {
-            noteBackground(context, Intent.ACTION_PROVIDER_CHANGED.equals(action)
-                    ? "сигнал календаря" : "будильник или системное событие");
-            updateAll(context);
-            LiveService.sync(context);
-        }
+        // События самих виджетов уже разобраны в super
+        if (action == null || action.startsWith("android.appwidget.")) return;
+        // Об изменениях календаря работающая служба узнаёт сама
+        if (Intent.ACTION_PROVIDER_CHANGED.equals(action) && LiveService.running) return;
+        updateAll(context, "система");
+        LiveService.sync(context);
     }
 
     @Override
     public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
-        noteBackground(context, "плановое обновление");
-        updateAll(context);
+        updateAll(context, "виджет");
         LiveService.sync(context);
-    }
-
-    /** Запоминаем, когда и почему виджет обновился без участия пользователя. */
-    static void noteBackground(Context context, String reason) {
-        String time = new SimpleDateFormat("d MMM HH:mm:ss", new Locale("ru")).format(new Date());
-        Settings.prefs(context).edit().putString("background_update", time + ", " + reason).apply();
-        Log.i("CalWidget", "обновление: " + reason);
-    }
-
-    @Override
-    public void onAppWidgetOptionsChanged(Context context, AppWidgetManager manager, int id, Bundle options) {
-        updateAll(context);
     }
 
     @Override
     public void onDisabled(Context context) {
-        // Убран последний виджет: следить больше не для чего
-        context.stopService(new Intent(context, LiveService.class));
-    }
-
-    static void updateAll(Context context) {
-        String time = new SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(new Date());
-        try {
-            int count = redraw(context);
-            Settings.prefs(context).edit()
-                    .putString("status", "Виджетов: " + count + ", обновление в " + time).apply();
-        } catch (RuntimeException e) {
-            Settings.prefs(context).edit().putString("status", "Ошибка в " + time + ": " + e).apply();
-        }
-    }
-
-    private static int redraw(Context context) {
+        // Убран последний виджет обоих размеров: следить больше не для чего
         AppWidgetManager manager = AppWidgetManager.getInstance(context);
-        int[] ids = manager.getAppWidgetIds(new ComponentName(context, CalendarWidget.class));
-        if (ids.length == 0) return 0;
+        if (ids(context, manager, CalendarWidget.class).length == 0
+                && ids(context, manager, CalendarWidgetSmall.class).length == 0) {
+            context.stopService(new Intent(context, LiveService.class));
+        }
+    }
 
-        List<Event> events = new ArrayList<>();
-        long nextRefresh = nextMidnight();
-        String message = null;
-        if (context.checkSelfPermission(Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) {
-            message = "Откройте приложение и разрешите доступ к календарю";
-        } else {
-            try {
-                nextRefresh = load(context, events, nextRefresh);
-                if (events.isEmpty()) message = "Нет событий";
-            } catch (RuntimeException e) {
-                message = "Не удалось прочитать календарь";
+    private static int[] ids(Context context, AppWidgetManager manager, Class<?> provider) {
+        return manager.getAppWidgetIds(new ComponentName(context, provider));
+    }
+
+    private static boolean allowed(Context context) {
+        return context.checkSelfPermission(Manifest.permission.READ_CALENDAR)
+                == PackageManager.PERMISSION_GRANTED;
+    }
+
+    /** Перерисовывает все виджеты; календарь читается один раз. */
+    static void updateAll(Context context, String reason) {
+        try {
+            List<Event> events = new ArrayList<>();
+            long nextRefresh = nextMidnight();
+            String message = null;
+            if (!allowed(context)) {
+                message = "Откройте приложение и разрешите доступ к календарю";
+            } else {
+                try {
+                    nextRefresh = load(context, events, nextRefresh);
+                    if (events.isEmpty()) message = "Нет событий";
+                } catch (RuntimeException e) {
+                    message = "Не удалось прочитать календарь";
+                }
             }
-        }
+            Log.i("CalWidget", "событий: " + events.size() + " (" + reason + ")");
 
-        for (int id : ids) {
-            manager.updateAppWidget(id, build(context, message));
-        }
-        ChangeJob.schedule(context);
+            AppWidgetManager manager = AppWidgetManager.getInstance(context);
+            int[] large = ids(context, manager, CalendarWidget.class);
+            int[] small = ids(context, manager, CalendarWidgetSmall.class);
+            if (large.length == 0 && small.length == 0) return;
+            if (large.length > 0) manager.updateAppWidget(large, build(context, false, events, message));
+            if (small.length > 0) manager.updateAppWidget(small, build(context, true, events, message));
 
-        PendingIntent refresh = PendingIntent.getBroadcast(context, 0,
-                new Intent(context, CalendarWidget.class).setAction("ru.simple.calwidget.REFRESH"),
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        context.getSystemService(AlarmManager.class).set(AlarmManager.RTC, nextRefresh, refresh);
-        return ids.length;
+            ChangeJob.schedule(context);
+            PendingIntent refresh = PendingIntent.getBroadcast(context, 0,
+                    new Intent(context, CalendarWidget.class).setAction("ru.simple.calwidget.REFRESH"),
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            context.getSystemService(AlarmManager.class).set(AlarmManager.RTC, nextRefresh, refresh);
+        } catch (RuntimeException e) {
+            Log.e("CalWidget", "ошибка обновления", e);
+        }
     }
 
     private static long nextMidnight() {
@@ -162,18 +152,12 @@ public class CalendarWidget extends AppWidgetProvider {
                 + Instances.SELF_ATTENDEE_STATUS + "!="
                 + CalendarContract.Attendees.ATTENDEE_STATUS_DECLINED + ")";
 
-        Set<Long> removedEvents = new HashSet<>();
-        Set<String> removedInstances = new HashSet<>();
-        findRemoved(context, removedEvents, removedInstances);
-
         try (Cursor c = context.getContentResolver().query(uri.build(), columns, where, null, null)) {
             if (c == null) return nextRefresh;
             while (c.moveToNext()) {
                 long begin = c.getLong(1);
                 long end = c.getLong(2);
                 boolean allDay = c.getInt(3) == 1;
-                if (removedEvents.contains(c.getLong(6))
-                        || removedInstances.contains(c.getLong(6) + "@" + begin)) continue;
                 if (!allDay) {
                     if (end < now && Settings.hideEnded(context)) continue;
                     if (end > now) nextRefresh = Math.min(nextRefresh, end + 1000);
@@ -201,44 +185,11 @@ public class CalendarWidget extends AppWidgetProvider {
         return nextRefresh;
     }
 
-    /**
-     * События, уже удалённые или отменённые, но ещё не вычищенные из расписания:
-     * некоторые календари убирают их оттуда не сразу.
-     */
-    private static void findRemoved(Context context, Set<Long> events, Set<String> instances) {
-        String[] columns = {CalendarContract.Events._ID, CalendarContract.Events.ORIGINAL_ID,
-                CalendarContract.Events.ORIGINAL_INSTANCE_TIME};
-        String where = CalendarContract.Events.DELETED + "=1 OR " + CalendarContract.Events.STATUS
-                + "=" + CalendarContract.Events.STATUS_CANCELED;
-        try (Cursor c = context.getContentResolver().query(
-                CalendarContract.Events.CONTENT_URI, columns, where, null, null)) {
-            while (c != null && c.moveToNext()) {
-                events.add(c.getLong(0));
-                // Удалён один повтор повторяющегося события
-                if (!c.isNull(1) && !c.isNull(2)) instances.add(c.getLong(1) + "@" + c.getLong(2));
-            }
-        }
-    }
-
-    /** Отпечаток того, что должно быть на виджете: меняется при любом изменении списка. */
-    static String fingerprint(Context context) {
-        List<Event> events = new ArrayList<>();
-        load(context, events, Long.MAX_VALUE);
-        StringBuilder text = new StringBuilder().append(julianDay(System.currentTimeMillis()));
-        for (Event e : events) {
-            text.append('|').append(e.day).append(',').append(e.id).append(',')
-                    .append(e.begin).append(',').append(e.end).append(',').append(e.title);
-        }
-        Log.i("CalWidget", "событий: " + events.size());
-        return text.toString();
-    }
-
-    private static RemoteViews build(Context context, String message) {
+    private static RemoteViews build(Context context, boolean small, List<Event> events, String message) {
         Locale ru = new Locale("ru");
         Date now = new Date();
-        // Чередуем два одинаковых макета: тогда лаунчер строит виджет заново, а не берёт старый фон
         RemoteViews views = new RemoteViews(context.getPackageName(),
-                Settings.revision(context) % 2 == 0 ? R.layout.widget : R.layout.widget_alt);
+                small ? R.layout.widget_small : R.layout.widget);
         views.setTextViewText(R.id.weekday, new SimpleDateFormat("EEEE", ru).format(now));
         views.setTextViewText(R.id.day, new SimpleDateFormat("d", ru).format(now));
         String full = new SimpleDateFormat("d MMMM", ru).format(now);
@@ -258,27 +209,26 @@ public class CalendarWidget extends AppWidgetProvider {
         views.setTextColor(R.id.weekday, color);
         views.setTextColor(R.id.day, color);
         views.setTextColor(R.id.month, color);
-        views.setTextViewTextSize(R.id.weekday, TypedValue.COMPLEX_UNIT_SP, 10.3f * scale);
-        views.setTextViewTextSize(R.id.day, TypedValue.COMPLEX_UNIT_SP, 38 * scale);
-        views.setTextViewTextSize(R.id.month, TypedValue.COMPLEX_UNIT_SP, 13.8f * scale);
+        views.setTextViewTextSize(R.id.weekday, TypedValue.COMPLEX_UNIT_SP, (small ? 9 : 10.3f) * scale);
+        views.setTextViewTextSize(R.id.day, TypedValue.COMPLEX_UNIT_SP, (small ? 26 : 38) * scale);
+        views.setTextViewTextSize(R.id.month, TypedValue.COMPLEX_UNIT_SP, (small ? 11 : 13.8f) * scale);
 
         views.setInt(R.id.divider, "setBackgroundColor", Settings.dividerColor(context));
         // Прокручиваемый список: строки передаются вместе с виджетом, одной командой
         RemoteViews.RemoteCollectionItems.Builder items = new RemoteViews.RemoteCollectionItems.Builder()
                 .setViewTypeCount(1)
                 .setHasStableIds(false);
-        List<RemoteViews> rows = rows(context);
+        List<RemoteViews> rows = rows(context, events);
         for (int i = 0; i < rows.size(); i++) items.addItem(i, rows.get(i));
         views.setRemoteAdapter(R.id.list, items.build());
         views.setEmptyView(R.id.list, R.id.empty);
         views.setTextViewText(R.id.empty, message == null ? "" : message);
         views.setTextColor(R.id.empty, color);
         views.setTextViewTextSize(R.id.empty, TypedValue.COMPLEX_UNIT_SP, size);
-        int mutable = Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0;
         views.setPendingIntentTemplate(R.id.list, PendingIntent.getActivity(context, 2,
                 new Intent(context, OpenEventActivity.class)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                PendingIntent.FLAG_UPDATE_CURRENT | mutable));
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE));
 
         // Невидимая зона в правом верхнем углу открывает настройки
         views.setOnClickPendingIntent(R.id.settings, PendingIntent.getActivity(context, 1,
@@ -286,7 +236,7 @@ public class CalendarWidget extends AppWidgetProvider {
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
 
-        // Нажатие на дату: новое событие на весь день сегодня
+        // Правый нижний угол: новое событие на весь день сегодня
         Calendar midnight = Calendar.getInstance();
         midnight.set(Calendar.HOUR_OF_DAY, 0);
         midnight.set(Calendar.MINUTE, 0);
@@ -301,46 +251,37 @@ public class CalendarWidget extends AppWidgetProvider {
         views.setOnClickPendingIntent(R.id.create, PendingIntent.getActivity(context, 4, create,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
 
-        // Нажатие открывает календарь; без разрешения открывает это приложение
-        Intent open = context.checkSelfPermission(Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
+        // Остальное, включая дату, открывает календарь; без разрешения это приложение
+        Intent open = allowed(context)
                 ? new Intent(Intent.ACTION_VIEW, Uri.parse("content://com.android.calendar/time/" + now.getTime()))
                 : new Intent(context, MainActivity.class);
-        views.setOnClickPendingIntent(R.id.root, PendingIntent.getActivity(context, 0, open,
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
-        // Нажатие на дату открывает календарь
-        views.setOnClickPendingIntent(R.id.dateBox, PendingIntent.getActivity(context, 5, open,
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+        PendingIntent openCalendar = PendingIntent.getActivity(context, 0, open,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        views.setOnClickPendingIntent(R.id.root, openCalendar);
+        views.setOnClickPendingIntent(R.id.dateBox, openCalendar);
         return views;
     }
 
     /** Строки списка. */
-    private static List<RemoteViews> rows(Context context) {
+    private static List<RemoteViews> rows(Context context, List<Event> events) {
         List<RemoteViews> rows = new ArrayList<>();
-        if (context.checkSelfPermission(Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) {
-            return rows;
-        }
-        // Список читает календарь заново, прямо перед отправкой на виджет
-        List<Event> events = new ArrayList<>();
-        try {
-            load(context, events, Long.MAX_VALUE);
-        } catch (RuntimeException e) {
-            return rows;
-        }
         int color = Settings.textColor(context);
         int later = Settings.secondaryColor(context);
         int size = Settings.textSize(context);
         int gap = Math.round(Settings.rowGap(context) * context.getResources().getDisplayMetrics().density);
         int today = julianDay(System.currentTimeMillis());
         SimpleDateFormat date = new SimpleDateFormat("d MMM", new Locale("ru"));
+        boolean showDate = Settings.showDate(context);
+        boolean showTime = Settings.showTime(context);
         for (int i = 0; i < events.size() && i < 100; i++) {
             Event e = events.get(i);
             StringBuilder text = new StringBuilder();
-            if (e.day != today && Settings.showDate(context)) {
+            if (e.day != today && showDate) {
                 Calendar c = Calendar.getInstance();
                 c.add(Calendar.DAY_OF_MONTH, e.day - today);
                 text.append('[').append(date.format(c.getTime())).append("] ");
             }
-            if (!e.allDay && Settings.showTime(context)) {
+            if (!e.allDay && showTime) {
                 text.append(DateFormat.getTimeFormat(context).format(new Date(e.begin))).append(' ');
             }
             text.append(e.title);

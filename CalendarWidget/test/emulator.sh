@@ -3,7 +3,7 @@
 set -eux
 PKG=ru.simple.calwidget
 EVENTS=content://com.android.calendar/events
-adb install -r CalendarWidget/app/build/outputs/apk/debug/app-debug.apk
+adb install -r CalendarWidget/app/build/outputs/apk/release/app-release.apk
 adb shell pm grant $PKG android.permission.READ_CALENDAR
 adb shell "content insert --uri 'content://com.android.calendar/calendars?caller_is_syncadapter=true&account_name=test&account_type=LOCAL' --bind account_name:s:test --bind account_type:s:LOCAL --bind name:s:test --bind calendar_displayName:s:test --bind visible:i:1 --bind sync_events:i:1 --bind calendar_access_level:i:700 --bind ownerAccount:s:test"
 adb shell am start -W -n $PKG/.MainActivity
@@ -25,10 +25,14 @@ adb logcat -d -s CalWidget | tee deleted.txt
 
 adb shell dumpsys activity services $PKG | grep -E "ServiceRecord|isForeground"
 adb logcat -d -b crash > crash.txt
-echo "RESULT added: $(grep -o 'обновление: .*' added.txt | sort | uniq -c | tr '\n' ';')"
-echo "RESULT deleted: $(grep -o 'обновление: .*' deleted.txt | sort | uniq -c | tr '\n' ';')"
-grep "служба слежения" added.txt
-grep "служба слежения" deleted.txt
+echo "RESULT added: $(grep -o 'событий: .*' added.txt | sort | uniq -c | tr '\n' ';')"
+echo "RESULT deleted: $(grep -o 'событий: .*' deleted.txt | sort | uniq -c | tr '\n' ';')"
+grep "(служба)" added.txt
+grep "(служба)" deleted.txt
+# в списке виджетов должны быть оба размера
+adb shell dumpsys appwidget > widgets.txt
+grep "$PKG/$PKG.CalendarWidget}" widgets.txt
+grep "$PKG/$PKG.CalendarWidgetSmall}" widgets.txt
 # после добавления в списке одно событие, после удаления ни одного
 tail -1 <(grep "событий:" added.txt) | grep "событий: 1"
 tail -1 <(grep "событий:" deleted.txt) | grep "событий: 0"

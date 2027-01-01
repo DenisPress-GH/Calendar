@@ -22,7 +22,6 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -80,14 +79,14 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
         show();
-        CalendarWidget.updateAll(this);
+        CalendarWidget.updateAll(this, "настройки");
         LiveService.sync(this);
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        CalendarWidget.updateAll(this);
+        CalendarWidget.updateAll(this, "настройки");
         LiveService.sync(this);
         show();
     }
@@ -104,20 +103,6 @@ public class MainActivity extends Activity {
             TextView version = text(versionLine(), 13, 0xFF9E9E9E);
             version.setPadding(dp(16), dp(28), dp(16), dp(8));
             root.addView(version);
-            String last = Settings.prefs(this).getString("background_update", "ещё не было");
-            String status = Settings.prefs(this).getString("status", "");
-            if (status.startsWith("Ошибка")) last += "\n" + status;
-            String sync = Settings.prefs(this).getString("sync_result", "ещё не запрашивалась");
-            icon(item("Обновить виджет", "Последнее фоновое: " + last + "\nСинхронизация: " + sync, true, () -> {
-                CalendarWidget.updateAll(this);
-                show();
-                Toast.makeText(this, "Виджет обновлён", Toast.LENGTH_SHORT).show();
-            }), R.drawable.ic_refresh);
-            check("Мгновенное обновление", "Служба постоянно следит за календарём",
-                    Settings.live(this), v -> {
-                        put("live", v);
-                        LiveService.sync(this);
-                    });
         }
     }
 
@@ -194,7 +179,7 @@ public class MainActivity extends Activity {
                 check(name, c.getString(2), !hidden.contains(id), v -> {
                     if (v) hidden.remove(id); else hidden.add(id);
                     Settings.prefs(this).edit().putStringSet("hidden", new HashSet<>(hidden)).apply();
-                    CalendarWidget.updateAll(this);
+                    CalendarWidget.updateAll(this, "настройки");
                 });
             }
         }
@@ -202,15 +187,13 @@ public class MainActivity extends Activity {
 
     private void put(String key, boolean value) {
         Settings.prefs(this).edit().putBoolean(key, value).apply();
-        Settings.changed(this);
-        CalendarWidget.updateAll(this);
+        CalendarWidget.updateAll(this, "настройки");
         if (key.equals("advanced")) root.post(this::show);
     }
 
     private void put(String key, int value) {
         Settings.prefs(this).edit().putInt(key, value).apply();
-        Settings.changed(this);
-        CalendarWidget.updateAll(this);
+        CalendarWidget.updateAll(this, "настройки");
         show();
     }
 
@@ -352,8 +335,7 @@ public class MainActivity extends Activity {
                 int alpha = Math.round((100 - v) * 255 / 100f);
                 Settings.prefs(this).edit()
                         .putInt("background", (alpha << 24) | (before & 0xFFFFFF)).apply();
-                Settings.changed(this);
-                CalendarWidget.updateAll(this);
+                        CalendarWidget.updateAll(this, "настройки");
             };
             View content = chooser(value, 0, 100, 5, new int[]{0, 50, 80, 100},
                     new String[]{"Сплошной", "Половина", "Лёгкий", "Без фона"},

@@ -22,17 +22,17 @@ jobs:
           [ -f ~/.android/debug.keystore ] || keytool -genkeypair -keystore ~/.android/debug.keystore \
             -storepass android -keypass android -alias androiddebugkey \
             -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-      - run: gradle -p CalendarWidget assembleDebug
+      - run: gradle -p CalendarWidget assembleRelease
       - name: Проверить, каким ключом подписан APK
         run: |
           echo "XDG_CONFIG_HOME=$XDG_CONFIG_HOME"
           apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
           want=$(keytool -list -v -keystore ~/.android/debug.keystore -storepass android | awk '/SHA256:/{print $2}' | tr -d ':' | tr A-F a-f)
-          got=$("$apksigner" verify --print-certs CalendarWidget/app/build/outputs/apk/debug/app-debug.apk | awk '/certificate SHA-256/{print $NF; exit}')
+          got=$("$apksigner" verify --print-certs CalendarWidget/app/build/outputs/apk/release/app-release.apk | awk '/certificate SHA-256/{print $NF; exit}')
           echo "keystore $want"
           echo "apk      $got"
           test "$want" = "$got"
       - uses: actions/upload-artifact@v4
         with:
           name: CalendarWidget-apk
-          path: CalendarWidget/app/build/outputs/apk/debug/app-debug.apk
+          path: CalendarWidget/app/build/outputs/apk/release/app-release.apk
