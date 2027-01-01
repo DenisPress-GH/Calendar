@@ -85,7 +85,7 @@ public class CalendarWidget extends AppWidgetProvider {
             long nextRefresh = nextMidnight();
             String message = null;
             if (!allowed(context)) {
-                message = "Откройте приложение и разрешите доступ к календарю";
+                message = "Нажмите, чтобы разрешить доступ к календарю";
             } else {
                 try {
                     nextRefresh = load(context, events, nextRefresh);
