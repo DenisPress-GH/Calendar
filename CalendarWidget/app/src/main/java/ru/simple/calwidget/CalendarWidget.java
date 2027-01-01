@@ -36,7 +36,6 @@ import java.util.TimeZone;
 import java.util.concurrent.TimeUnit;
 
 public class CalendarWidget extends AppWidgetProvider {
-    private static final int DAYS_AHEAD = 30;   // на сколько дней вперёд показывать
 
     private static class Event {
         int day;          // юлианский номер дня
@@ -112,7 +111,7 @@ public class CalendarWidget extends AppWidgetProvider {
     private static long load(Context context, List<Event> out, long nextRefresh) {
         long now = System.currentTimeMillis();
         int today = julianDay(now);
-        int last = today + DAYS_AHEAD;
+        int last = today + Settings.daysAhead(context) - 1;
 
         Uri.Builder uri = Instances.CONTENT_BY_DAY_URI.buildUpon();
         ContentUris.appendId(uri, today);
@@ -141,7 +140,7 @@ public class CalendarWidget extends AppWidgetProvider {
                 long end = c.getLong(2);
                 boolean allDay = c.getInt(3) == 1;
                 if (!allDay) {
-                    if (end < now) continue;              // уже прошло
+                    if (end < now && Settings.hideEnded(context)) continue;
                     if (end > now) nextRefresh = Math.min(nextRefresh, end + 1000);
                 }
                 int from = Math.max(c.getInt(4), today);
@@ -177,7 +176,7 @@ public class CalendarWidget extends AppWidgetProvider {
         views.setTextViewText(R.id.month, full.substring(full.indexOf(' ') + 1));
 
         int color = Settings.textColor(context);
-        int laterColor = (color & 0x00FFFFFF) | 0x99000000;
+        int laterColor = Settings.secondaryColor(context);
         int size = Settings.textSize(context);
         float scale = size / 12f;
 
@@ -189,31 +188,36 @@ public class CalendarWidget extends AppWidgetProvider {
         views.setTextViewTextSize(R.id.day, TypedValue.COMPLEX_UNIT_SP, 42 * scale);
         views.setTextViewTextSize(R.id.month, TypedValue.COMPLEX_UNIT_SP, 15 * scale);
 
+        views.setInt(R.id.divider, "setBackgroundColor", Settings.dividerColor(context));
         views.removeAllViews(R.id.list);
         if (message != null) {
             addRow(context, views, message, color, size, null);
         } else {
-            // Без прокрутки: добавляем столько строк, сколько помещается по высоте
-            int height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 180);
-            float rowHeight = size * 1.2f * context.getResources().getConfiguration().fontScale + 2f;
-            int rows = Math.max(1, Math.min(40, (int) ((height - 8) / rowHeight)));
+            // Лишние строки обрезаются краем виджета. Высоту от лаунчера не используем:
+            // HyperOS может сообщать её неверно, и список обрывался раньше времени.
             int today = julianDay(now.getTime());
             SimpleDateFormat date = new SimpleDateFormat("d MMM", ru);
-            for (int i = 0; i < events.size() && i < rows; i++) {
+            for (int i = 0; i < events.size() && i < 40; i++) {
                 Event e = events.get(i);
                 StringBuilder text = new StringBuilder();
-                if (e.day != today) {
+                if (e.day != today && Settings.showDate(context)) {
                     Calendar c = Calendar.getInstance();
                     c.add(Calendar.DAY_OF_MONTH, e.day - today);
                     text.append('[').append(date.format(c.getTime())).append("] ");
                 }
-                if (!e.allDay) {
+                if (!e.allDay && Settings.showTime(context)) {
                     text.append(DateFormat.getTimeFormat(context).format(new Date(e.begin))).append(' ');
                 }
                 text.append(e.title);
                 addRow(context, views, text.toString(), e.day == today ? color : laterColor, size, openEvent(context, e));
             }
         }
+
+        // Невидимая зона в правом верхнем углу открывает настройки
+        views.setOnClickPendingIntent(R.id.settings, PendingIntent.getActivity(context, 1,
+                new Intent(context, MainActivity.class)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK),
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
 
         // Нажатие открывает календарь; без разрешения открывает это приложение
         Intent open = context.checkSelfPermission(Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
@@ -237,7 +241,7 @@ public class CalendarWidget extends AppWidgetProvider {
         canvas.drawRoundRect(rect, 24 * k, 24 * k, paint);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(k);
-        paint.setColor(0x55FFFFFF);
+        paint.setColor(Settings.borderColor(context));
         canvas.drawRoundRect(rect, 24 * k, 24 * k, paint);
         return bitmap;
     }
@@ -259,6 +263,8 @@ public class CalendarWidget extends AppWidgetProvider {
         row.setTextViewText(R.id.text, text);
         row.setTextColor(R.id.text, color);
         row.setTextViewTextSize(R.id.text, TypedValue.COMPLEX_UNIT_SP, size);
+        int gap = Math.round(Settings.rowGap(context) * context.getResources().getDisplayMetrics().density);
+        row.setViewPadding(R.id.text, 0, gap, 0, gap);
         if (click != null) row.setOnClickPendingIntent(R.id.text, click);
         parent.addView(R.id.list, row);
     }
