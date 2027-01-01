@@ -19,8 +19,6 @@ import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.RadioButton;
-import android.widget.RadioGroup;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
@@ -100,11 +98,6 @@ public class MainActivity extends Activity {
             icon(item("Календари", "Какие календари показывать", true, () -> open("calendars")), R.drawable.ic_calendars);
             icon(item("Вид", "Цвета и размер текста", true, () -> open("look")), R.drawable.ic_look);
             icon(item("Настройки повестки дня", "Дни, время, интервал между строками", true, () -> open("agenda")), R.drawable.ic_agenda);
-            item("Обновить виджет сейчас", Settings.prefs(this).getString("status", null), true, () -> {
-                Settings.changed(this);
-                CalendarWidget.updateAll(this);
-                show();
-            });
         }
     }
 
@@ -116,10 +109,11 @@ public class MainActivity extends Activity {
         header("Основные параметры");
         colorItem("Цвет фона", "background", Settings.backgroundColor(this));
         transparencyItem();
-        methodItem();
         colorItem("Цвет текста", "text", Settings.textColor(this));
         sizeItem();
-        numberItem("Размер даты слева, %", "dateSize", Settings.dateSize(this), 50, 250, v -> v + "%");
+        numberItem("Размер даты слева", "dateSize", Settings.dateSize(this), 50, 250, 5,
+                new int[]{80, 100, 125, 150}, new String[]{"Меньше", "Обычный", "Крупнее", "Крупный"},
+                v -> v + "%");
         header("Расширенные параметры");
         boolean on = Settings.advanced(this);
         check("Вкл. расширенные параметры", "Иначе они подбираются по основным",
@@ -133,8 +127,12 @@ public class MainActivity extends Activity {
     }
 
     private void showAgenda() {
-        numberItem("Сколько дней показывать", "days", Settings.daysAhead(this), 1, 60, String::valueOf);
-        numberItem("Интервал между строками", "gap", Settings.rowGap(this), 0, 8, String::valueOf);
+        numberItem("Сколько дней показывать", "days", Settings.daysAhead(this), 1, 60, 1,
+                new int[]{1, 7, 14, 30}, new String[]{"Сегодня", "Неделя", "2 недели", "Месяц"},
+                String::valueOf);
+        numberItem("Интервал между строками", "gap", Settings.rowGap(this), 0, 8, 1,
+                new int[]{0, 2, 4, 6}, new String[]{"Плотный", "Обычный", "Свободный", "Широкий"},
+                String::valueOf);
         check("Показывать время", null, Settings.showTime(this), v -> put("time", v));
         check("Показывать дату у будущих событий", null, Settings.showDate(this), v -> put("date", v));
         check("Скрывать прошедшие сегодня", null, Settings.hideEnded(this), v -> put("hideEnded", v));
@@ -314,118 +312,131 @@ public class MainActivity extends Activity {
         dialog(title, scroll, () -> put(key, (Math.round(opacity[0] * 255 / 100f) << 24) | rgb[0]));
     }
 
-    /** Прозрачность фона: виджет меняется сразу, как только отпустили ползунок. */
+    /** Прозрачность фона меняется на виджете сразу. */
     private void transparencyItem() {
         int argb = Settings.backgroundColor(this);
         int current = 100 - Math.round(Color.alpha(argb) * 100 / 255f);
         item("Прозрачность фона", current + "%", true, () -> {
             int before = Settings.backgroundColor(this);
-            int start = 100 - Math.round(Color.alpha(before) * 100 / 255f);
-            LinearLayout box = dialogBox();
-            SeekBar bar = slider(box, "Прозрачность", 0, 100, start, v -> v + "%", v -> { });
-            TextView hint = text("0% - сплошной фон, 100% - фона не видно", 13, 0xFF757575);
-            box.addView(hint);
-            TextView label = (TextView) box.getChildAt(0);
-            bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-                @Override public void onProgressChanged(SeekBar s, int v, boolean fromUser) {
-                    label.setText("Прозрачность: " + v + "%");
-                }
-                @Override public void onStartTrackingTouch(SeekBar s) { }
-                @Override public void onStopTrackingTouch(SeekBar s) {
-                    int alpha = Math.round((100 - s.getProgress()) * 255 / 100f);
-                    Settings.prefs(MainActivity.this).edit()
-                            .putInt("background", (alpha << 24) | (before & 0xFFFFFF)).apply();
-                    Settings.changed(MainActivity.this);
-                    CalendarWidget.updateAll(MainActivity.this);
-                }
-            });
-            new AlertDialog.Builder(this).setTitle("Прозрачность фона").setView(box)
+            int[] value = {100 - Math.round(Color.alpha(before) * 100 / 255f)};
+            IntConsumer apply = v -> {
+                int alpha = Math.round((100 - v) * 255 / 100f);
+                Settings.prefs(this).edit()
+                        .putInt("background", (alpha << 24) | (before & 0xFFFFFF)).apply();
+                Settings.changed(this);
+                CalendarWidget.updateAll(this);
+            };
+            View content = chooser(value, 0, 100, 5, new int[]{0, 50, 80, 100},
+                    new String[]{"Сплошной", "Половина", "Лёгкий", "Без фона"},
+                    v -> v + "%", v -> { }, apply);
+            new AlertDialog.Builder(this).setTitle("Прозрачность фона").setView(scroll(content))
                     .setCancelable(false)
-                    .setPositiveButton("Готово", (d, w) -> {
-                        int alpha = Math.round((100 - bar.getProgress()) * 255 / 100f);
-                        put("background", (alpha << 24) | (before & 0xFFFFFF));
-                    })
+                    .setPositiveButton("Готово", (d, w) -> show())
                     .setNegativeButton("Отмена", (d, w) -> put("background", before))
                     .show();
         });
     }
 
-    private void methodItem() {
-        String[] names = {"1. Картинка", "2. Фигура с прозрачностью", "3. Простая заливка"};
-        int current = Settings.backgroundMethod(this);
-        item("Способ отрисовки фона", names[current - 1], true, () ->
-                new AlertDialog.Builder(this).setTitle("Способ отрисовки фона")
-                        .setSingleChoiceItems(names, current - 1, (d, which) -> {
-                            d.dismiss();
-                            put("method", which + 1);
-                        })
-                        .show());
+    private void numberItem(String title, String key, int current, int min, int max, int step,
+                            int[] presets, String[] names, IntFunction<String> format) {
+        item(title, format.apply(current), true, () -> {
+            int[] value = {current};
+            View content = chooser(value, min, max, step, presets, names, format, v -> { }, v -> { });
+            dialog(title, scroll(content), () -> put(key, value[0]));
+        });
     }
 
-    /** Размер текста: готовые варианты с образцом и точная подстройка кнопками. */
+    /** Размер текста: то же крупное управление и образец строки. */
     private void sizeItem() {
         int current = Settings.textSize(this);
         item("Размер текста", String.valueOf(current), true, () -> {
-            int[] value = {Settings.textSize(this)};
-            LinearLayout box = dialogBox();
-            TextView sample = text("Пример события", value[0], 0xFF212121);
+            int[] value = {current};
+            TextView sample = text("Пример события", current, 0xFF212121);
             sample.setGravity(Gravity.CENTER);
-            TextView number = text("", 24, 0xFF212121);
-            number.setGravity(Gravity.CENTER);
-            RadioGroup group = new RadioGroup(this);
-            String[] names = {"Мелкий", "Обычный", "Крупный", "Очень крупный"};
-            int[] sizes = {10, 12, 14, 17};
-            Runnable refresh = () -> {
-                sample.setTextSize(value[0]);
-                number.setText(String.valueOf(value[0]));
-                for (int i = 0; i < sizes.length; i++) {
-                    ((RadioButton) group.getChildAt(i)).setChecked(sizes[i] == value[0]);
-                }
-            };
-            for (int i = 0; i < sizes.length; i++) {
-                int preset = sizes[i];
-                RadioButton button = new RadioButton(this);
-                button.setId(View.generateViewId());
-                button.setText(names[i]);
-                button.setTextSize(preset + 3);
-                button.setMinHeight(dp(48));
-                button.setOnClickListener(v -> { value[0] = preset; refresh.run(); });
-                group.addView(button);
-            }
-            box.addView(group);
-
-            LinearLayout stepper = new LinearLayout(this);
-            stepper.setGravity(Gravity.CENTER);
-            Button minus = new Button(this);
-            minus.setText("−");
-            minus.setTextSize(22);
-            minus.setOnClickListener(v -> { value[0] = Math.max(8, value[0] - 1); refresh.run(); });
-            Button plus = new Button(this);
-            plus.setText("+");
-            plus.setTextSize(22);
-            plus.setOnClickListener(v -> { value[0] = Math.min(24, value[0] + 1); refresh.run(); });
-            stepper.addView(minus);
-            stepper.addView(number, new LinearLayout.LayoutParams(dp(72), -2));
-            stepper.addView(plus);
-            box.addView(stepper);
-            sample.setPadding(0, dp(12), 0, dp(4));
+            sample.setMinHeight(dp(56));
+            View content = chooser(value, 8, 24, 1, new int[]{10, 12, 14, 17},
+                    new String[]{"Мелкий", "Обычный", "Крупный", "Очень крупный"},
+                    String::valueOf, v -> sample.setTextSize(v), v -> { });
+            LinearLayout box = new LinearLayout(this);
+            box.setOrientation(LinearLayout.VERTICAL);
+            box.addView(content);
             box.addView(sample);
-            refresh.run();
-
-            ScrollView scroll = new ScrollView(this);
-            scroll.addView(box);
-            dialog("Размер текста", scroll, () -> put("size", value[0]));
+            dialog("Размер текста", scroll(box), () -> put("size", value[0]));
         });
     }
 
-    private void numberItem(String title, String key, int current, int min, int max,
-                            IntFunction<String> format) {
-        item(title, format.apply(current), true, () -> {
-            int[] value = {current};
-            LinearLayout box = dialogBox();
-            slider(box, title, min, max, current, format, v -> value[0] = v);
-            dialog(title, box, () -> put(key, value[0]));
+    /**
+     * Крупное управление числом: кнопки «−» и «+», готовые варианты и толстый ползунок.
+     * onChange вызывается при любом изменении, onCommit - когда палец отпущен.
+     */
+    private View chooser(int[] value, int min, int max, int step, int[] presets, String[] names,
+                         IntFunction<String> format, IntConsumer onChange, IntConsumer onCommit) {
+        LinearLayout box = dialogBox();
+        TextView number = text("", 34, 0xFF212121);
+        number.setGravity(Gravity.CENTER);
+        SeekBar bar = new SeekBar(this);
+        IntConsumer set = v -> {
+            value[0] = Math.max(min, Math.min(max, v));
+            number.setText(format.apply(value[0]));
+            bar.setProgress(value[0]);
+            onChange.accept(value[0]);
+        };
+
+        LinearLayout stepper = new LinearLayout(this);
+        stepper.setGravity(Gravity.CENTER_VERTICAL);
+        stepper.addView(bigButton("−", 30, () -> { set.accept(value[0] - step); onCommit.accept(value[0]); }),
+                new LinearLayout.LayoutParams(dp(84), dp(72)));
+        stepper.addView(number, new LinearLayout.LayoutParams(0, -2, 1));
+        stepper.addView(bigButton("+", 30, () -> { set.accept(value[0] + step); onCommit.accept(value[0]); }),
+                new LinearLayout.LayoutParams(dp(84), dp(72)));
+        box.addView(stepper);
+
+        bar.setMin(min);
+        bar.setMax(max);
+        GradientDrawable thumb = new GradientDrawable();
+        thumb.setShape(GradientDrawable.OVAL);
+        thumb.setColor(0xFF1976D2);
+        thumb.setSize(dp(34), dp(34));
+        bar.setThumb(thumb);
+        bar.setSplitTrack(false);
+        bar.setPadding(dp(20), dp(20), dp(20), dp(20));
+        bar.setMinimumHeight(dp(72));
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar s, int v, boolean fromUser) {
+                if (fromUser) set.accept(v);
+            }
+            @Override public void onStartTrackingTouch(SeekBar s) { }
+            @Override public void onStopTrackingTouch(SeekBar s) { onCommit.accept(value[0]); }
         });
+        box.addView(bar, new LinearLayout.LayoutParams(-1, dp(72)));
+
+        LinearLayout line = null;
+        for (int i = 0; i < presets.length; i++) {
+            if (i % 2 == 0) {
+                line = new LinearLayout(this);
+                box.addView(line);
+            }
+            int preset = presets[i];
+            line.addView(bigButton(names[i], 16, () -> { set.accept(preset); onCommit.accept(value[0]); }),
+                    new LinearLayout.LayoutParams(0, dp(64), 1));
+        }
+        set.accept(value[0]);
+        return box;
+    }
+
+    private Button bigButton(String label, int sp, Runnable action) {
+        Button button = new Button(this);
+        button.setText(label);
+        button.setTextSize(sp);
+        button.setAllCaps(false);
+        button.setOnClickListener(v -> action.run());
+        return button;
+    }
+
+    private ScrollView scroll(View content) {
+        ScrollView view = new ScrollView(this);
+        view.addView(content);
+        return view;
     }
 
     private LinearLayout dialogBox() {

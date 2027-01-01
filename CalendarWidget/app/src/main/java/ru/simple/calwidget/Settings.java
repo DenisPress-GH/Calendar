@@ -11,7 +11,6 @@ final class Settings {
         return c.getSharedPreferences("settings", Context.MODE_PRIVATE);
     }
 
-    static int backgroundMethod(Context c) { return prefs(c).getInt("method", 1); }
     static int dateSize(Context c) { return prefs(c).getInt("dateSize", 100); }
 
     /** Растёт при каждом изменении настроек, чтобы виджет пересоздавался целиком. */
