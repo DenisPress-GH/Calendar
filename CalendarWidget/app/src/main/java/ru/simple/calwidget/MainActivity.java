@@ -15,24 +15,32 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MenuItem;
 import android.view.View;
+import android.widget.Button;
 import android.widget.CheckBox;
-import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
 
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.function.IntConsumer;
 import java.util.function.IntFunction;
 
 /** Настройки: главное меню и разделы. */
 public class MainActivity extends Activity {
-    private static final int[] COLORS = {
-            0xFFFFFF, 0x000000, 0x9E9E9E, 0x37474F, 0x0D47A1, 0x42A5F5, 0x00695C,
-            0x66BB6A, 0xFFEB3B, 0xFF9800, 0xE53935, 0x8E24AA, 0x5D4037};
+    private static final int[][] TABLE = {
+            {0xFFFFFF, 0xFFCDD2, 0xFFE0B2, 0xFFF9C4, 0xC8E6C9, 0xB2DFDB, 0xBBDEFB, 0xE1BEE7},
+            {0xBDBDBD, 0xE57373, 0xFFB74D, 0xFFF176, 0x81C784, 0x4DB6AC, 0x64B5F6, 0xBA68C8},
+            {0x9E9E9E, 0xF44336, 0xFF9800, 0xFFEB3B, 0x4CAF50, 0x009688, 0x2196F3, 0x9C27B0},
+            {0x616161, 0xD32F2F, 0xF57C00, 0xFBC02D, 0x388E3C, 0x00796B, 0x1976D2, 0x7B1FA2},
+            {0x37474F, 0xB71C1C, 0xE65100, 0xF57F17, 0x1B5E20, 0x004D40, 0x0D47A1, 0x4A148C},
+            {0x000000, 0x3E2723, 0x5D4037, 0x8D6E63, 0x263238, 0x546E7A, 0x78909C, 0xD7CCC8}};
 
     private String screen;
     private LinearLayout root;
@@ -102,7 +110,7 @@ public class MainActivity extends Activity {
         header("Основные параметры");
         colorItem("Цвет фона", "background", Settings.backgroundColor(this));
         colorItem("Цвет текста", "text", Settings.textColor(this));
-        numberItem("Размер текста", "size", Settings.textSize(this), 8, 24, String::valueOf);
+        sizeItem();
         header("Расширенные параметры");
         boolean on = Settings.advanced(this);
         check("Вкл. расширенные параметры", "Иначе они подбираются по основным",
@@ -229,32 +237,129 @@ public class MainActivity extends Activity {
         item(title, null, true, () -> pickColor(title, key, current));
     }
 
+    /** Таблица цветов: столбцы по оттенкам, строки от светлых к тёмным. */
     private void pickColor(String title, String key, int current) {
         int[] rgb = {current & 0xFFFFFF};
         int[] opacity = {Math.round(Color.alpha(current) * 100 / 255f)};
         LinearLayout box = dialogBox();
-        LinearLayout dots = new LinearLayout(this);
-        View[] views = new View[COLORS.length];
-        for (int i = 0; i < COLORS.length; i++) {
-            int color = COLORS[i];
-            View dot = new View(this);
-            views[i] = dot;
-            dot.setBackground(circle(color, color == rgb[0]));
-            dot.setOnClickListener(v -> {
-                rgb[0] = color;
-                for (int j = 0; j < views.length; j++) {
-                    views[j].setBackground(circle(COLORS[j], COLORS[j] == color));
-                }
-            });
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(40), dp(40));
-            params.setMargins(0, 0, dp(8), 0);
-            dots.addView(dot, params);
+
+        TextView sample = text("", 15, 0xFF000000);
+        sample.setGravity(Gravity.CENTER);
+        sample.setPadding(0, dp(12), 0, dp(12));
+        Runnable preview = () -> {
+            GradientDrawable shape = new GradientDrawable();
+            shape.setColor((Math.round(opacity[0] * 255 / 100f) << 24) | rgb[0]);
+            shape.setStroke(dp(1), 0xFF888888);
+            shape.setCornerRadius(dp(12));
+            sample.setBackground(shape);
+            sample.setText(String.format("#%06X, непрозрачность %d%%", rgb[0], opacity[0]));
+            sample.setTextColor(opacity[0] > 50 && Color.luminance(0xFF000000 | rgb[0]) < 0.35f
+                    ? 0xFFFFFFFF : 0xFF000000);
+        };
+
+        List<TextView> cells = new ArrayList<>();
+        List<Integer> values = new ArrayList<>();
+        Runnable mark = () -> {
+            for (int i = 0; i < cells.size(); i++) {
+                int color = values.get(i);
+                GradientDrawable shape = new GradientDrawable();
+                shape.setColor(0xFF000000 | color);
+                shape.setCornerRadius(dp(6));
+                shape.setStroke(dp(1), 0x55888888);
+                cells.get(i).setBackground(shape);
+                cells.get(i).setText(color == rgb[0] ? "✓" : "");
+                cells.get(i).setTextColor(Color.luminance(0xFF000000 | color) < 0.4f
+                        ? 0xFFFFFFFF : 0xFF000000);
+            }
+        };
+        SeekBar[] bar = new SeekBar[1];
+        for (int[] line : TABLE) {
+            LinearLayout row = new LinearLayout(this);
+            for (int color : line) {
+                TextView cell = text("", 16, 0xFFFFFFFF);
+                cell.setGravity(Gravity.CENTER);
+                cells.add(cell);
+                values.add(color);
+                cell.setOnClickListener(v -> {
+                    rgb[0] = color;
+                    // Почти прозрачный фон не показал бы новый цвет
+                    if (key.equals("background") && opacity[0] < 50) bar[0].setProgress(70);
+                    mark.run();
+                    preview.run();
+                });
+                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(36), 1);
+                params.setMargins(dp(2), dp(2), dp(2), dp(2));
+                row.addView(cell, params);
+            }
+            box.addView(row);
         }
-        HorizontalScrollView scroll = new HorizontalScrollView(this);
-        scroll.addView(dots);
-        box.addView(scroll);
-        slider(box, "Непрозрачность", 0, 100, opacity[0], v -> v + "%", v -> opacity[0] = v);
-        dialog(title, box, () -> put(key, (Math.round(opacity[0] * 255 / 100f) << 24) | rgb[0]));
+        bar[0] = slider(box, "Непрозрачность", 0, 100, opacity[0], v -> v + "%", v -> {
+            opacity[0] = v;
+            preview.run();
+        });
+        box.addView(sample);
+        mark.run();
+        preview.run();
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(box);
+        dialog(title, scroll, () -> put(key, (Math.round(opacity[0] * 255 / 100f) << 24) | rgb[0]));
+    }
+
+    /** Размер текста: готовые варианты с образцом и точная подстройка кнопками. */
+    private void sizeItem() {
+        int current = Settings.textSize(this);
+        item("Размер текста", String.valueOf(current), true, () -> {
+            int[] value = {Settings.textSize(this)};
+            LinearLayout box = dialogBox();
+            TextView sample = text("Пример события", value[0], 0xFF212121);
+            sample.setGravity(Gravity.CENTER);
+            TextView number = text("", 24, 0xFF212121);
+            number.setGravity(Gravity.CENTER);
+            RadioGroup group = new RadioGroup(this);
+            String[] names = {"Мелкий", "Обычный", "Крупный", "Очень крупный"};
+            int[] sizes = {10, 12, 14, 17};
+            Runnable refresh = () -> {
+                sample.setTextSize(value[0]);
+                number.setText(String.valueOf(value[0]));
+                for (int i = 0; i < sizes.length; i++) {
+                    ((RadioButton) group.getChildAt(i)).setChecked(sizes[i] == value[0]);
+                }
+            };
+            for (int i = 0; i < sizes.length; i++) {
+                int preset = sizes[i];
+                RadioButton button = new RadioButton(this);
+                button.setId(View.generateViewId());
+                button.setText(names[i]);
+                button.setTextSize(preset + 3);
+                button.setMinHeight(dp(48));
+                button.setOnClickListener(v -> { value[0] = preset; refresh.run(); });
+                group.addView(button);
+            }
+            box.addView(group);
+
+            LinearLayout stepper = new LinearLayout(this);
+            stepper.setGravity(Gravity.CENTER);
+            Button minus = new Button(this);
+            minus.setText("−");
+            minus.setTextSize(22);
+            minus.setOnClickListener(v -> { value[0] = Math.max(8, value[0] - 1); refresh.run(); });
+            Button plus = new Button(this);
+            plus.setText("+");
+            plus.setTextSize(22);
+            plus.setOnClickListener(v -> { value[0] = Math.min(24, value[0] + 1); refresh.run(); });
+            stepper.addView(minus);
+            stepper.addView(number, new LinearLayout.LayoutParams(dp(72), -2));
+            stepper.addView(plus);
+            box.addView(stepper);
+            sample.setPadding(0, dp(12), 0, dp(4));
+            box.addView(sample);
+            refresh.run();
+
+            ScrollView scroll = new ScrollView(this);
+            scroll.addView(box);
+            dialog("Размер текста", scroll, () -> put("size", value[0]));
+        });
     }
 
     private void numberItem(String title, String key, int current, int min, int max,
@@ -280,7 +385,7 @@ public class MainActivity extends Activity {
                 .setNegativeButton("Отмена", null).show();
     }
 
-    private void slider(LinearLayout box, String name, int min, int max, int value,
+    private SeekBar slider(LinearLayout box, String name, int min, int max, int value,
                         IntFunction<String> format, IntConsumer onChange) {
         TextView label = text(name + ": " + format.apply(value), 14, 0xFF444444);
         label.setPadding(0, dp(16), 0, dp(8));
@@ -299,14 +404,7 @@ public class MainActivity extends Activity {
         });
         box.addView(label);
         box.addView(bar);
-    }
-
-    private GradientDrawable circle(int color, boolean selected) {
-        GradientDrawable shape = new GradientDrawable();
-        shape.setShape(GradientDrawable.OVAL);
-        shape.setColor(0xFF000000 | color);
-        shape.setStroke(dp(selected ? 4 : 1), selected ? 0xFFFF4081 : 0xFF888888);
-        return shape;
+        return bar;
     }
 
     private TextView text(String value, int sp, int color) {

@@ -224,7 +224,7 @@ public class CalendarWidget extends AppWidgetProvider {
     private static Bitmap background(Context context, Bundle options) {
         int width = Math.max(100, Math.min(600, options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 300)));
         int height = Math.max(100, Math.min(900, options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 180)));
-        float k = Math.min(2f, context.getResources().getDisplayMetrics().density);
+        float k = 1f;
         Bitmap bitmap = Bitmap.createBitmap((int) (width * k), (int) (height * k), Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(bitmap);
         RectF rect = new RectF(k, k, bitmap.getWidth() - k, bitmap.getHeight() - k);
