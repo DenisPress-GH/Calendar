@@ -6,7 +6,7 @@ android {
         applicationId 'ru.simple.calwidget'
         minSdk 31
         targetSdk 34
-        versionCode 14
-        versionName '2.3'
+        versionCode 15
+        versionName '2.4'
     }
 }
