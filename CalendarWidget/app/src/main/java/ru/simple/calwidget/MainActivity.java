@@ -22,6 +22,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -98,6 +99,14 @@ public class MainActivity extends Activity {
             icon(item("Календари", "Какие календари показывать", true, () -> open("calendars")), R.drawable.ic_calendars);
             icon(item("Вид", "Цвета и размер текста", true, () -> open("look")), R.drawable.ic_look);
             icon(item("Настройки повестки дня", "Дни, время, интервал между строками", true, () -> open("agenda")), R.drawable.ic_agenda);
+            String last = Settings.prefs(this).getString("background_update", "ещё не было");
+            String status = Settings.prefs(this).getString("status", "");
+            if (status.startsWith("Ошибка")) last += "\n" + status;
+            icon(item("Обновить виджет", "Последнее фоновое: " + last, true, () -> {
+                CalendarWidget.updateAll(this);
+                show();
+                Toast.makeText(this, "Виджет обновлён", Toast.LENGTH_SHORT).show();
+            }), R.drawable.ic_refresh);
         }
     }
 

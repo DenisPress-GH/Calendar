@@ -47,13 +47,22 @@ public class CalendarWidget extends AppWidgetProvider {
         // Системные события виджета обрабатывает super; остальное: загрузка, смена времени, будильник
         String action = intent.getAction();
         if (action == null || !action.startsWith("android.appwidget.action.")) {
+            noteBackground(context, Intent.ACTION_PROVIDER_CHANGED.equals(action)
+                    ? "сигнал календаря" : "будильник или системное событие");
             updateAll(context);
         }
     }
 
     @Override
     public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
+        noteBackground(context, "плановое обновление");
         updateAll(context);
+    }
+
+    /** Запоминаем, когда и почему виджет обновился без участия пользователя. */
+    static void noteBackground(Context context, String reason) {
+        String time = new SimpleDateFormat("d MMM HH:mm:ss", new Locale("ru")).format(new Date());
+        Settings.prefs(context).edit().putString("background_update", time + ", " + reason).apply();
     }
 
     static void updateAll(Context context) {

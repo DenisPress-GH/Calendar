@@ -29,6 +29,7 @@ public class ChangeJob extends JobService {
 
     @Override
     public boolean onStartJob(JobParameters params) {
+        CalendarWidget.noteBackground(this, "фоновая задача");
         CalendarWidget.updateAll(this);
         // Триггер одноразовый, поэтому ставим задачу заново
         getSystemService(JobScheduler.class).schedule(info(this));
