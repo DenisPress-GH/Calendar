@@ -74,4 +74,10 @@
         android:layout_width="48dp"
         android:layout_height="48dp"
         android:layout_gravity="top|end" />
+    <!-- Невидимая зона в правом нижнем углу: создать событие на весь день -->
+    <FrameLayout
+        android:id="@+id/create"
+        android:layout_width="56dp"
+        android:layout_height="56dp"
+        android:layout_gravity="bottom|end" />
 </FrameLayout>

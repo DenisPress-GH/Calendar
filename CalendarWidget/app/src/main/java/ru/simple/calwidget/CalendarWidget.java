@@ -298,7 +298,7 @@ public class CalendarWidget extends AppWidgetProvider {
                 .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, midnight.getTimeInMillis())
                 .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, midnight.getTimeInMillis() + TimeUnit.DAYS.toMillis(1))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        views.setOnClickPendingIntent(R.id.dateBox, PendingIntent.getActivity(context, 4, create,
+        views.setOnClickPendingIntent(R.id.create, PendingIntent.getActivity(context, 4, create,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
 
         // Нажатие открывает календарь; без разрешения открывает это приложение
@@ -306,6 +306,9 @@ public class CalendarWidget extends AppWidgetProvider {
                 ? new Intent(Intent.ACTION_VIEW, Uri.parse("content://com.android.calendar/time/" + now.getTime()))
                 : new Intent(context, MainActivity.class);
         views.setOnClickPendingIntent(R.id.root, PendingIntent.getActivity(context, 0, open,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+        // Нажатие на дату открывает календарь
+        views.setOnClickPendingIntent(R.id.dateBox, PendingIntent.getActivity(context, 5, open,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
         return views;
     }
