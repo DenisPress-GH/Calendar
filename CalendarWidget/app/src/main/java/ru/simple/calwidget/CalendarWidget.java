@@ -17,6 +17,7 @@ import android.graphics.Paint;
 import android.graphics.RectF;
 import android.util.TypedValue;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.provider.CalendarContract;
 import android.provider.CalendarContract.Instances;
@@ -30,7 +31,6 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
-import java.util.Objects;
 import java.util.Set;
 import java.util.TimeZone;
 import java.util.concurrent.TimeUnit;
@@ -84,7 +84,8 @@ public class CalendarWidget extends AppWidgetProvider {
         }
 
         for (int id : ids) {
-            manager.updateAppWidget(id, build(context, manager.getAppWidgetOptions(id), events, message));
+            manager.updateAppWidget(id, build(context, id, manager.getAppWidgetOptions(id), message));
+            manager.notifyAppWidgetViewDataChanged(id, R.id.list);
         }
         ChangeJob.schedule(context);
 
@@ -166,7 +167,7 @@ public class CalendarWidget extends AppWidgetProvider {
         return nextRefresh;
     }
 
-    private static RemoteViews build(Context context, Bundle options, List<Event> events, String message) {
+    private static RemoteViews build(Context context, int id, Bundle options, String message) {
         Locale ru = new Locale("ru");
         Date now = new Date();
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget);
@@ -189,29 +190,20 @@ public class CalendarWidget extends AppWidgetProvider {
         views.setTextViewTextSize(R.id.month, TypedValue.COMPLEX_UNIT_SP, 15 * scale);
 
         views.setInt(R.id.divider, "setBackgroundColor", Settings.dividerColor(context));
-        views.removeAllViews(R.id.list);
-        if (message != null) {
-            addRow(context, views, message, color, size, null);
-        } else {
-            // Лишние строки обрезаются краем виджета. Высоту от лаунчера не используем:
-            // HyperOS может сообщать её неверно, и список обрывался раньше времени.
-            int today = julianDay(now.getTime());
-            SimpleDateFormat date = new SimpleDateFormat("d MMM", ru);
-            for (int i = 0; i < events.size() && i < 40; i++) {
-                Event e = events.get(i);
-                StringBuilder text = new StringBuilder();
-                if (e.day != today && Settings.showDate(context)) {
-                    Calendar c = Calendar.getInstance();
-                    c.add(Calendar.DAY_OF_MONTH, e.day - today);
-                    text.append('[').append(date.format(c.getTime())).append("] ");
-                }
-                if (!e.allDay && Settings.showTime(context)) {
-                    text.append(DateFormat.getTimeFormat(context).format(new Date(e.begin))).append(' ');
-                }
-                text.append(e.title);
-                addRow(context, views, text.toString(), e.day == today ? color : laterColor, size, openEvent(context, e));
-            }
-        }
+        // Прокручиваемый список: строки отдаёт ListService
+        Intent adapter = new Intent(context, ListService.class)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
+        adapter.setData(Uri.parse(adapter.toUri(Intent.URI_INTENT_SCHEME)));
+        views.setRemoteAdapter(R.id.list, adapter);
+        views.setEmptyView(R.id.list, R.id.empty);
+        views.setTextViewText(R.id.empty, message == null ? "" : message);
+        views.setTextColor(R.id.empty, color);
+        views.setTextViewTextSize(R.id.empty, TypedValue.COMPLEX_UNIT_SP, size);
+        int mutable = Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0;
+        views.setPendingIntentTemplate(R.id.list, PendingIntent.getActivity(context, 2,
+                new Intent(context, OpenEventActivity.class)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                PendingIntent.FLAG_UPDATE_CURRENT | mutable));
 
         // Невидимая зона в правом верхнем углу открывает настройки
         views.setOnClickPendingIntent(R.id.settings, PendingIntent.getActivity(context, 1,
@@ -246,26 +238,48 @@ public class CalendarWidget extends AppWidgetProvider {
         return bitmap;
     }
 
-    /** Переход к конкретному событию; для повторяющихся передаём время нужного повтора. */
-    private static PendingIntent openEvent(Context context, Event e) {
-        Intent intent = new Intent(Intent.ACTION_VIEW,
-                ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, e.id))
-                .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, e.begin)
-                .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, e.end)
-                .putExtra(CalendarContract.EXTRA_EVENT_ALL_DAY, e.allDay);
-        return PendingIntent.getActivity(context, Objects.hash(e.id, e.begin), intent,
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-    }
-
-    private static void addRow(Context context, RemoteViews parent, String text, int color, int size,
-                               PendingIntent click) {
-        RemoteViews row = new RemoteViews(context.getPackageName(), R.layout.row);
-        row.setTextViewText(R.id.text, text);
-        row.setTextColor(R.id.text, color);
-        row.setTextViewTextSize(R.id.text, TypedValue.COMPLEX_UNIT_SP, size);
+    /** Строки списка. */
+    static List<RemoteViews> rows(Context context) {
+        List<RemoteViews> rows = new ArrayList<>();
+        if (context.checkSelfPermission(Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) {
+            return rows;
+        }
+        List<Event> events = new ArrayList<>();
+        try {
+            load(context, events, Long.MAX_VALUE);
+        } catch (RuntimeException e) {
+            return rows;
+        }
+        int color = Settings.textColor(context);
+        int later = Settings.secondaryColor(context);
+        int size = Settings.textSize(context);
         int gap = Math.round(Settings.rowGap(context) * context.getResources().getDisplayMetrics().density);
-        row.setViewPadding(R.id.text, 0, gap, 0, gap);
-        if (click != null) row.setOnClickPendingIntent(R.id.text, click);
-        parent.addView(R.id.list, row);
+        int today = julianDay(System.currentTimeMillis());
+        SimpleDateFormat date = new SimpleDateFormat("d MMM", new Locale("ru"));
+        for (int i = 0; i < events.size() && i < 200; i++) {
+            Event e = events.get(i);
+            StringBuilder text = new StringBuilder();
+            if (e.day != today && Settings.showDate(context)) {
+                Calendar c = Calendar.getInstance();
+                c.add(Calendar.DAY_OF_MONTH, e.day - today);
+                text.append('[').append(date.format(c.getTime())).append("] ");
+            }
+            if (!e.allDay && Settings.showTime(context)) {
+                text.append(DateFormat.getTimeFormat(context).format(new Date(e.begin))).append(' ');
+            }
+            text.append(e.title);
+            RemoteViews row = new RemoteViews(context.getPackageName(), R.layout.row);
+            row.setTextViewText(R.id.text, text.toString());
+            row.setTextColor(R.id.text, e.day == today ? color : later);
+            row.setTextViewTextSize(R.id.text, TypedValue.COMPLEX_UNIT_SP, size);
+            row.setViewPadding(R.id.text, 0, gap, 0, gap);
+            row.setOnClickFillInIntent(R.id.text, new Intent()
+                    .putExtra("id", e.id)
+                    .putExtra("begin", e.begin)
+                    .putExtra("end", e.end)
+                    .putExtra("allDay", e.allDay));
+            rows.add(row);
+        }
+        return rows;
     }
 }

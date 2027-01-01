@@ -17,6 +17,7 @@ import android.view.MenuItem;
 import android.view.View;
 import android.widget.CheckBox;
 import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
@@ -87,9 +88,9 @@ public class MainActivity extends Activity {
         else if ("look".equals(screen)) showLook();
         else if ("agenda".equals(screen)) showAgenda();
         else {
-            item("Календари", "Какие календари показывать", true, () -> open("calendars"));
-            item("Вид", "Цвета и размер текста", true, () -> open("look"));
-            item("Настройки повестки дня", "Дни, время, интервал между строками", true, () -> open("agenda"));
+            icon(item("Календари", "Какие календари показывать", true, () -> open("calendars")), R.drawable.ic_calendars);
+            icon(item("Вид", "Цвета и размер текста", true, () -> open("look")), R.drawable.ic_look);
+            icon(item("Настройки повестки дня", "Дни, время, интервал между строками", true, () -> open("agenda")), R.drawable.ic_agenda);
         }
     }
 
@@ -194,11 +195,20 @@ public class MainActivity extends Activity {
         return row;
     }
 
-    private void item(String title, String subtitle, boolean enabled, Runnable action) {
+    private LinearLayout item(String title, String subtitle, boolean enabled, Runnable action) {
         LinearLayout row = row();
         row.addView(labels(title, subtitle));
         row.setAlpha(enabled ? 1f : 0.35f);
         if (enabled) row.setOnClickListener(v -> action.run());
+        return row;
+    }
+
+    private void icon(LinearLayout row, int drawable) {
+        ImageView image = new ImageView(this);
+        image.setImageResource(drawable);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(24), dp(24));
+        params.setMarginEnd(dp(24));
+        row.addView(image, 0, params);
     }
 
     private interface Toggle { void set(boolean value); }

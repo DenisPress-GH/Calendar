@@ -24,6 +24,10 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info" />
         </receiver>
+        <activity android:name=".OpenEventActivity" android:exported="false"
+            android:excludeFromRecents="true" android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
+        <service android:name=".ListService" android:permission="android.permission.BIND_REMOTEVIEWS" />
         <service android:name=".ChangeJob" android:permission="android.permission.BIND_JOB_SERVICE" />
     </application>
 </manifest>
