@@ -185,9 +185,9 @@ public class CalendarWidget extends AppWidgetProvider {
         views.setTextColor(R.id.weekday, color);
         views.setTextColor(R.id.day, color);
         views.setTextColor(R.id.month, color);
-        views.setTextViewTextSize(R.id.weekday, TypedValue.COMPLEX_UNIT_SP, 13 * scale);
-        views.setTextViewTextSize(R.id.day, TypedValue.COMPLEX_UNIT_SP, 42 * scale);
-        views.setTextViewTextSize(R.id.month, TypedValue.COMPLEX_UNIT_SP, 15 * scale);
+        views.setTextViewTextSize(R.id.weekday, TypedValue.COMPLEX_UNIT_SP, 9.5f * scale);
+        views.setTextViewTextSize(R.id.day, TypedValue.COMPLEX_UNIT_SP, 34 * scale);
+        views.setTextViewTextSize(R.id.month, TypedValue.COMPLEX_UNIT_SP, 12 * scale);
 
         views.setInt(R.id.divider, "setBackgroundColor", Settings.dividerColor(context));
         // Прокручиваемый список: строки отдаёт ListService
