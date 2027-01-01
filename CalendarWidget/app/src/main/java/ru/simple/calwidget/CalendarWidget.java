@@ -11,10 +11,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
-import android.graphics.Bitmap;
-import android.graphics.Canvas;
-import android.graphics.Paint;
-import android.graphics.RectF;
 import android.util.TypedValue;
 import android.net.Uri;
 import android.os.Build;
@@ -95,7 +91,7 @@ public class CalendarWidget extends AppWidgetProvider {
         }
 
         for (int id : ids) {
-            manager.updateAppWidget(id, build(context, id, manager.getAppWidgetOptions(id), message));
+            manager.updateAppWidget(id, build(context, message));
         }
         ChangeJob.schedule(context);
 
@@ -178,7 +174,7 @@ public class CalendarWidget extends AppWidgetProvider {
         return nextRefresh;
     }
 
-    private static RemoteViews build(Context context, int id, Bundle options, String message) {
+    private static RemoteViews build(Context context, String message) {
         Locale ru = new Locale("ru");
         Date now = new Date();
         // Чередуем два одинаковых макета: тогда лаунчер строит виджет заново, а не берёт старый фон
@@ -195,24 +191,17 @@ public class CalendarWidget extends AppWidgetProvider {
         float scale = Settings.dateSize(context) / 100f;
 
         int argb = Settings.backgroundColor(context);
-        switch (Settings.backgroundMethod(context)) {
-            case 1:   // картинка с нужным цветом и прозрачностью
-                views.setImageViewBitmap(R.id.background, background(context, options));
-                break;
-            case 2:   // белая фигура, цвет и прозрачность задаются отдельно
-                views.setImageViewResource(R.id.background, R.drawable.bg_shape);
-                views.setInt(R.id.background, "setColorFilter", 0xFF000000 | argb);
-                views.setInt(R.id.background, "setImageAlpha", argb >>> 24);
-                break;
-            default:  // простая заливка всего виджета
-                views.setInt(R.id.root, "setBackgroundColor", argb);
-        }
+        views.setInt(R.id.background, "setColorFilter", 0xFF000000 | argb);
+        views.setInt(R.id.background, "setImageAlpha", argb >>> 24);
+        int border = Settings.borderColor(context);
+        views.setInt(R.id.border, "setColorFilter", 0xFF000000 | border);
+        views.setInt(R.id.border, "setImageAlpha", border >>> 24);
         views.setTextColor(R.id.weekday, color);
         views.setTextColor(R.id.day, color);
         views.setTextColor(R.id.month, color);
-        views.setTextViewTextSize(R.id.weekday, TypedValue.COMPLEX_UNIT_SP, 9.5f * scale);
-        views.setTextViewTextSize(R.id.day, TypedValue.COMPLEX_UNIT_SP, 34 * scale);
-        views.setTextViewTextSize(R.id.month, TypedValue.COMPLEX_UNIT_SP, 12 * scale);
+        views.setTextViewTextSize(R.id.weekday, TypedValue.COMPLEX_UNIT_SP, 10.3f * scale);
+        views.setTextViewTextSize(R.id.day, TypedValue.COMPLEX_UNIT_SP, 38 * scale);
+        views.setTextViewTextSize(R.id.month, TypedValue.COMPLEX_UNIT_SP, 13.8f * scale);
 
         views.setInt(R.id.divider, "setBackgroundColor", Settings.dividerColor(context));
         // Прокручиваемый список: строки передаются вместе с виджетом, одной командой
@@ -245,24 +234,6 @@ public class CalendarWidget extends AppWidgetProvider {
         views.setOnClickPendingIntent(R.id.root, PendingIntent.getActivity(context, 0, open,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
         return views;
-    }
-
-    /** Фон с рамкой рисуем картинкой: так цвет и прозрачность не зависят от лаунчера. */
-    private static Bitmap background(Context context, Bundle options) {
-        int width = Math.max(100, Math.min(600, options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 300)));
-        int height = Math.max(100, Math.min(900, options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 180)));
-        float k = 1f;
-        Bitmap bitmap = Bitmap.createBitmap((int) (width * k), (int) (height * k), Bitmap.Config.ARGB_8888);
-        Canvas canvas = new Canvas(bitmap);
-        RectF rect = new RectF(k, k, bitmap.getWidth() - k, bitmap.getHeight() - k);
-        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        paint.setColor(Settings.backgroundColor(context));
-        canvas.drawRoundRect(rect, 24 * k, 24 * k, paint);
-        paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(k);
-        paint.setColor(Settings.borderColor(context));
-        canvas.drawRoundRect(rect, 24 * k, 24 * k, paint);
-        return bitmap;
     }
 
     /** Строки списка. */
