@@ -81,12 +81,14 @@ public class MainActivity extends Activity {
     public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
         show();
         CalendarWidget.updateAll(this);
+        LiveService.sync(this);
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         CalendarWidget.updateAll(this);
+        LiveService.sync(this);
         show();
     }
 
@@ -107,6 +109,11 @@ public class MainActivity extends Activity {
                 show();
                 Toast.makeText(this, "Виджет обновлён", Toast.LENGTH_SHORT).show();
             }), R.drawable.ic_refresh);
+            check("Мгновенное обновление", "Служба постоянно следит за календарём",
+                    Settings.live(this), v -> {
+                        put("live", v);
+                        LiveService.sync(this);
+                    });
         }
     }
 

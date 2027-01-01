@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <application android:label="@string/app_name" android:icon="@drawable/icon">
         <activity android:name=".MainActivity" android:exported="true"
             android:theme="@android:style/Theme.DeviceDefault.Light.DarkActionBar">
@@ -33,6 +35,11 @@
         <activity android:name=".OpenEventActivity" android:exported="false"
             android:excludeFromRecents="true" android:taskAffinity=""
             android:theme="@android:style/Theme.NoDisplay" />
+        <service android:name=".LiveService" android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Calendar widget live update" />
+        </service>
         <service android:name=".ChangeJob" android:permission="android.permission.BIND_JOB_SERVICE" />
     </application>
 </manifest>

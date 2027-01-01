@@ -11,6 +11,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
+import android.util.Log;
 import android.util.TypedValue;
 import android.net.Uri;
 import android.os.Build;
@@ -50,6 +51,7 @@ public class CalendarWidget extends AppWidgetProvider {
             noteBackground(context, Intent.ACTION_PROVIDER_CHANGED.equals(action)
                     ? "сигнал календаря" : "будильник или системное событие");
             updateAll(context);
+            LiveService.sync(context);
         }
     }
 
@@ -57,12 +59,20 @@ public class CalendarWidget extends AppWidgetProvider {
     public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
         noteBackground(context, "плановое обновление");
         updateAll(context);
+        LiveService.sync(context);
     }
 
     /** Запоминаем, когда и почему виджет обновился без участия пользователя. */
     static void noteBackground(Context context, String reason) {
         String time = new SimpleDateFormat("d MMM HH:mm:ss", new Locale("ru")).format(new Date());
         Settings.prefs(context).edit().putString("background_update", time + ", " + reason).apply();
+        Log.i("CalWidget", "обновление: " + reason);
+    }
+
+    @Override
+    public void onDisabled(Context context) {
+        // Убран последний виджет: следить больше не для чего
+        context.stopService(new Intent(context, LiveService.class));
     }
 
     static void updateAll(Context context) {

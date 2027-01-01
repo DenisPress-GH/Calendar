@@ -11,6 +11,7 @@ final class Settings {
         return c.getSharedPreferences("settings", Context.MODE_PRIVATE);
     }
 
+    static boolean live(Context c) { return prefs(c).getBoolean("live", true); }
     static int dateSize(Context c) { return prefs(c).getInt("dateSize", 100); }
 
     /** Растёт при каждом изменении настроек, чтобы виджет пересоздавался целиком. */
