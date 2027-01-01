@@ -15,6 +15,7 @@ import android.util.Log;
 import android.util.TypedValue;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Bundle;
 import android.provider.CalendarContract;
 import android.provider.CalendarContract.Instances;
 import android.text.format.DateFormat;
@@ -45,9 +46,8 @@ public class CalendarWidget extends AppWidgetProvider {
     @Override
     public void onReceive(Context context, Intent intent) {
         super.onReceive(context, intent);
-        // Системные события виджета обрабатывает super; остальное: загрузка, смена времени, будильник
         String action = intent.getAction();
-        if (action == null || !action.startsWith("android.appwidget.action.")) {
+        if (!AppWidgetManager.ACTION_APPWIDGET_UPDATE.equals(action)) {
             noteBackground(context, Intent.ACTION_PROVIDER_CHANGED.equals(action)
                     ? "сигнал календаря" : "будильник или системное событие");
             updateAll(context);
@@ -67,6 +67,11 @@ public class CalendarWidget extends AppWidgetProvider {
         String time = new SimpleDateFormat("d MMM HH:mm:ss", new Locale("ru")).format(new Date());
         Settings.prefs(context).edit().putString("background_update", time + ", " + reason).apply();
         Log.i("CalWidget", "обновление: " + reason);
+    }
+
+    @Override
+    public void onAppWidgetOptionsChanged(Context context, AppWidgetManager manager, int id, Bundle options) {
+        updateAll(context);
     }
 
     @Override
@@ -105,8 +110,9 @@ public class CalendarWidget extends AppWidgetProvider {
             }
         }
 
-        // Календарь уже прочитан: собираем виджет один раз и отдаём всем копиям
-        manager.updateAppWidget(ids, build(context, events, message));
+        for (int id : ids) {
+            manager.updateAppWidget(id, build(context, message));
+        }
         ChangeJob.schedule(context);
 
         PendingIntent refresh = PendingIntent.getBroadcast(context, 0,
@@ -188,7 +194,7 @@ public class CalendarWidget extends AppWidgetProvider {
         return nextRefresh;
     }
 
-    private static RemoteViews build(Context context, List<Event> events, String message) {
+    private static RemoteViews build(Context context, String message) {
         Locale ru = new Locale("ru");
         Date now = new Date();
         // Чередуем два одинаковых макета: тогда лаунчер строит виджет заново, а не берёт старый фон
@@ -222,7 +228,7 @@ public class CalendarWidget extends AppWidgetProvider {
         RemoteViews.RemoteCollectionItems.Builder items = new RemoteViews.RemoteCollectionItems.Builder()
                 .setViewTypeCount(1)
                 .setHasStableIds(false);
-        List<RemoteViews> rows = rows(context, events);
+        List<RemoteViews> rows = rows(context);
         for (int i = 0; i < rows.size(); i++) items.addItem(i, rows.get(i));
         views.setRemoteAdapter(R.id.list, items.build());
         views.setEmptyView(R.id.list, R.id.empty);
@@ -251,8 +257,18 @@ public class CalendarWidget extends AppWidgetProvider {
     }
 
     /** Строки списка. */
-    private static List<RemoteViews> rows(Context context, List<Event> events) {
+    private static List<RemoteViews> rows(Context context) {
         List<RemoteViews> rows = new ArrayList<>();
+        if (context.checkSelfPermission(Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) {
+            return rows;
+        }
+        // Список читает календарь заново, прямо перед отправкой на виджет
+        List<Event> events = new ArrayList<>();
+        try {
+            load(context, events, Long.MAX_VALUE);
+        } catch (RuntimeException e) {
+            return rows;
+        }
         int color = Settings.textColor(context);
         int later = Settings.secondaryColor(context);
         int size = Settings.textSize(context);

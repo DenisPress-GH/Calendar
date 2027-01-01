@@ -68,8 +68,11 @@ public class LiveService extends Service {
                 @Override
                 public void onChange(boolean selfChange) {
                     // Синхронизация меняет много записей подряд: обновляемся один раз
+                    // Повторяем позже: удаление может завершиться уже после сигнала
                     handler.removeCallbacks(update);
                     handler.postDelayed(update, 1000);
+                    handler.postDelayed(update, 6000);
+                    handler.postDelayed(update, 20000);
                 }
             };
             getContentResolver().registerContentObserver(CalendarContract.CONTENT_URI, true, observer);

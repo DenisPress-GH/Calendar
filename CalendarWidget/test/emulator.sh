@@ -15,12 +15,12 @@ NOW=$(($(date +%s) * 1000))
 
 adb logcat -c
 adb shell content insert --uri $EVENTS --bind calendar_id:i:$CAL --bind title:s:Test --bind dtstart:l:$((NOW + 3600000)) --bind dtend:l:$((NOW + 7200000)) --bind eventTimezone:s:UTC
-sleep 20
+sleep 30
 adb logcat -d -s CalWidget | tee added.txt
 
 adb logcat -c
 adb shell "content delete --uri $EVENTS --where \"title='Test'\""
-sleep 20
+sleep 30
 adb logcat -d -s CalWidget | tee deleted.txt
 
 adb shell dumpsys activity services $PKG | grep -E "ServiceRecord|isForeground"
