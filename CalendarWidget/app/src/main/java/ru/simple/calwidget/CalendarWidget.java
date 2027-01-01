@@ -14,7 +14,6 @@ import android.database.Cursor;
 import android.util.TypedValue;
 import android.net.Uri;
 import android.os.Build;
-import android.os.Bundle;
 import android.provider.CalendarContract;
 import android.provider.CalendarContract.Instances;
 import android.text.format.DateFormat;
@@ -45,18 +44,15 @@ public class CalendarWidget extends AppWidgetProvider {
     @Override
     public void onReceive(Context context, Intent intent) {
         super.onReceive(context, intent);
-        if (!AppWidgetManager.ACTION_APPWIDGET_UPDATE.equals(intent.getAction())) {
+        // Системные события виджета обрабатывает super; остальное: загрузка, смена времени, будильник
+        String action = intent.getAction();
+        if (action == null || !action.startsWith("android.appwidget.action.")) {
             updateAll(context);
         }
     }
 
     @Override
     public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
-        updateAll(context);
-    }
-
-    @Override
-    public void onAppWidgetOptionsChanged(Context context, AppWidgetManager manager, int id, Bundle options) {
         updateAll(context);
     }
 
@@ -90,9 +86,8 @@ public class CalendarWidget extends AppWidgetProvider {
             }
         }
 
-        for (int id : ids) {
-            manager.updateAppWidget(id, build(context, message));
-        }
+        // Календарь уже прочитан: собираем виджет один раз и отдаём всем копиям
+        manager.updateAppWidget(ids, build(context, events, message));
         ChangeJob.schedule(context);
 
         PendingIntent refresh = PendingIntent.getBroadcast(context, 0,
@@ -174,7 +169,7 @@ public class CalendarWidget extends AppWidgetProvider {
         return nextRefresh;
     }
 
-    private static RemoteViews build(Context context, String message) {
+    private static RemoteViews build(Context context, List<Event> events, String message) {
         Locale ru = new Locale("ru");
         Date now = new Date();
         // Чередуем два одинаковых макета: тогда лаунчер строит виджет заново, а не берёт старый фон
@@ -208,7 +203,7 @@ public class CalendarWidget extends AppWidgetProvider {
         RemoteViews.RemoteCollectionItems.Builder items = new RemoteViews.RemoteCollectionItems.Builder()
                 .setViewTypeCount(1)
                 .setHasStableIds(false);
-        List<RemoteViews> rows = rows(context);
+        List<RemoteViews> rows = rows(context, events);
         for (int i = 0; i < rows.size(); i++) items.addItem(i, rows.get(i));
         views.setRemoteAdapter(R.id.list, items.build());
         views.setEmptyView(R.id.list, R.id.empty);
@@ -237,17 +232,8 @@ public class CalendarWidget extends AppWidgetProvider {
     }
 
     /** Строки списка. */
-    static List<RemoteViews> rows(Context context) {
+    private static List<RemoteViews> rows(Context context, List<Event> events) {
         List<RemoteViews> rows = new ArrayList<>();
-        if (context.checkSelfPermission(Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) {
-            return rows;
-        }
-        List<Event> events = new ArrayList<>();
-        try {
-            load(context, events, Long.MAX_VALUE);
-        } catch (RuntimeException e) {
-            return rows;
-        }
         int color = Settings.textColor(context);
         int later = Settings.secondaryColor(context);
         int size = Settings.textSize(context);

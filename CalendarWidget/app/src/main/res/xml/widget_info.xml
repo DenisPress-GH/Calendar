@@ -5,7 +5,7 @@
     android:targetCellWidth="4"
     android:targetCellHeight="3"
     android:resizeMode="horizontal|vertical"
-    android:updatePeriodMillis="1800000"
+    android:updatePeriodMillis="21600000"
     android:initialLayout="@layout/widget"
     android:configure="ru.simple.calwidget.MainActivity"
     android:widgetFeatures="reconfigurable|configuration_optional"
