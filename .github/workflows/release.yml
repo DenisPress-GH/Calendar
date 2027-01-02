@@ -12,13 +12,13 @@ jobs:
       # Берём уже собранный и проверенный APK, без пересборки
       - uses: actions/download-artifact@v4
         with:
-          name: CalendarWidget-apk
-          run-id: 53234451589
+          name: SimpleCalendar-apk
+          run-id: 53261428951
           github-token: ${{ github.token }}
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          mv app-release.apk CalendarWidget-0.15.apk
+          mv SimpleCalendar.apk SimpleCalendar-0.16.apk
           cat > notes.md <<'TEXT'
           Простой виджет событий календаря: дата слева, список событий справа.
 
@@ -31,5 +31,5 @@ jobs:
           Требуется Android 12 или новее. На Xiaomi желательно включить автозапуск.
           Известная проблема: после обновления виджет может перестать реагировать на нажатия, тогда его нужно добавить заново.
           TEXT
-          gh release create v0.15 CalendarWidget-0.15.apk -R "$GITHUB_REPOSITORY" \
-            --target 760085e8517a56ab1c896ff8bb9c55e3908ba694 --title "Простой календарь 0.15" --notes-file notes.md --latest
+          gh release create v0.16 SimpleCalendar-0.16.apk -R "$GITHUB_REPOSITORY" \
+            --target e792d3ba58643d31ebeb5e7d43d7c50486955f6b --title "SimpleCalendar 0.16" --notes-file notes.md --latest
