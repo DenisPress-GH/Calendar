@@ -1,0 +1,35 @@
+name: Релиз
+on:
+  push:
+    branches: [release]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      # Берём уже собранный и проверенный APK, без пересборки
+      - uses: actions/download-artifact@v4
+        with:
+          name: CalendarWidget-apk
+          run-id: 53234451589
+          github-token: ${{ github.token }}
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mv app-release.apk CalendarWidget-0.15.apk
+          cat > notes.md <<'TEXT'
+          Простой виджет событий календаря: дата слева, список событий справа.
+
+          - два размера: 4×3 и 4×1
+          - настройка цветов, прозрачности, размера текста и даты, выбор календарей
+          - обновляется при изменении календаря
+          - нажатие на событие открывает его, на дату открывает календарь, на правый нижний угол создаёт событие на весь день
+          - настройки открываются нажатием на правый верхний угол виджета, значка в списке приложений нет
+
+          Требуется Android 12 или новее. На Xiaomi желательно включить автозапуск.
+          Известная проблема: после обновления виджет может перестать реагировать на нажатия, тогда его нужно добавить заново.
+          TEXT
+          gh release create v0.15 CalendarWidget-0.15.apk -R "$GITHUB_REPOSITORY" \
+            --target 760085e8517a56ab1c896ff8bb9c55e3908ba694 --title "Простой календарь 0.15" --notes-file notes.md --latest
