@@ -12,7 +12,7 @@
             </intent-filter>
         </activity>
         <receiver android:name=".CalendarWidget" android:exported="true"
-            android:label="Календарь 4×3">
+            android:label="SimpleCalendar 4×3">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
@@ -30,7 +30,7 @@
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info" />
         </receiver>
         <receiver android:name=".CalendarWidgetSmall" android:exported="true"
-            android:label="Календарь 4×1">
+            android:label="SimpleCalendar 4×1">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>

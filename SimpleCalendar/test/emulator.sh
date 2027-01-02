@@ -3,7 +3,7 @@
 set -eux
 PKG=ru.simple.calwidget
 EVENTS=content://com.android.calendar/events
-adb install -r CalendarWidget/app/build/outputs/apk/release/app-release.apk
+adb install -r SimpleCalendar/app/build/outputs/apk/release/app-release.apk
 adb shell pm grant $PKG android.permission.READ_CALENDAR
 adb shell "content insert --uri 'content://com.android.calendar/calendars?caller_is_syncadapter=true&account_name=test&account_type=LOCAL' --bind account_name:s:test --bind account_type:s:LOCAL --bind name:s:test --bind calendar_displayName:s:test --bind visible:i:1 --bind sync_events:i:1 --bind calendar_access_level:i:700 --bind ownerAccount:s:test"
 adb shell am start -W -n $PKG/.MainActivity
@@ -25,7 +25,7 @@ adb logcat -d -s CalWidget | tee deleted.txt
 
 # установка поверх: приложение должно само запуститься и перерисовать виджет
 adb logcat -c
-adb install -r CalendarWidget/app/build/outputs/apk/release/app-release.apk
+adb install -r SimpleCalendar/app/build/outputs/apk/release/app-release.apk
 sleep 30
 adb logcat -d -s CalWidget | tee replaced.txt
 echo "RESULT replaced: $(grep -o 'событий: .*' replaced.txt | sort | uniq -c | tr '\n' ';')"
