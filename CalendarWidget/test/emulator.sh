@@ -23,6 +23,14 @@ adb shell "content delete --uri $EVENTS --where \"title='Test'\""
 sleep 30
 adb logcat -d -s CalWidget | tee deleted.txt
 
+# установка поверх: приложение должно само запуститься и перерисовать виджет
+adb logcat -c
+adb install -r CalendarWidget/app/build/outputs/apk/release/app-release.apk
+sleep 30
+adb logcat -d -s CalWidget | tee replaced.txt
+echo "RESULT replaced: $(grep -o 'событий: .*' replaced.txt | sort | uniq -c | tr '\n' ';')"
+grep "(система)" replaced.txt
+
 adb shell dumpsys activity services $PKG | grep -E "ServiceRecord|isForeground"
 adb logcat -d -b crash > crash.txt
 echo "RESULT added: $(grep -o 'событий: .*' added.txt | sort | uniq -c | tr '\n' ';')"
