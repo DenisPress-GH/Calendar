@@ -14,20 +14,13 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      # Один и тот же ключ подписи, чтобы новые версии ставились поверх старых
-      - uses: actions/cache@v4
-        with:
-          path: ~/.android/debug.keystore
-          key: debug-keystore-v1
-      # Постоянный ключ из секретов репозитория; пока секрета нет, используется прежний из кэша
-      - run: |
+      # Постоянный ключ подписи хранится в секретах репозитория
+      - name: Подготовить ключ подписи
+        run: |
+          [ -n "$SIGNING_KEYSTORE" ] || { echo "::error::Секрет SIGNING_KEYSTORE не задан"; exit 1; }
           mkdir -p ~/.android
-          if [ -n "$SIGNING_KEYSTORE" ]; then
-            printf %s "$SIGNING_KEYSTORE" | base64 -d > ~/.android/debug.keystore
-          fi
-          [ -f ~/.android/debug.keystore ] || keytool -genkeypair -keystore ~/.android/debug.keystore \
-            -storepass android -keypass android -alias androiddebugkey \
-            -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          printf %s "$SIGNING_KEYSTORE" | tr -d '[:space:]' | base64 -d > ~/.android/debug.keystore
+          echo "Ключ взят из секрета"
       - run: gradle -p SimpleCalendar assembleRelease
       - name: Проверить, каким ключом подписан APK
         run: |
