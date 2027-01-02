@@ -39,11 +39,7 @@ jobs:
           echo "apk      $got"
           test "$want" = "$got"
           # Ключ закреплён: с другим ключом обновление не встанет поверх, такую сборку не выпускаем
-          if [ -n "$SIGNING_KEYSTORE" ]; then
-            test "$got" = e1af35b9324eac1ff92b5cf18b0bd34fcd25ab59c0620216eb39e39d54fac11e
-          else
-            test "$got" = 40b416b5ec3d82f5f311084a63c483ba9a068266cb7973d24bc7c5bdbdd1ce8f
-          fi
+          test "$got" = 40b416b5ec3d82f5f311084a63c483ba9a068266cb7973d24bc7c5bdbdd1ce8f
       - run: cp SimpleCalendar/app/build/outputs/apk/release/app-release.apk SimpleCalendar.apk
       - uses: actions/upload-artifact@v4
         with:
